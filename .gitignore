@@ -1,0 +1,17 @@
+# Build outputs
+build/
+bin/
+*.o
+*.d
+*.a
+*.dSYM/
+
+# Runtime & secrets
+runtime/
+*.sqlite3
+*.sqlite3-wal
+*.sqlite3-shm
+secrets.json
+
+# OS
+.DS_Store

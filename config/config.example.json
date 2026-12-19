@@ -1,0 +1,25 @@
+{
+  "listenHost": "127.0.0.1",
+  "listenPort": 8790,
+  "publicOrigin": "https://rs.m2ai.cc",
+  "stateDb": "/Users/terry/.local/share/mcp-server/state/mcp.sqlite3",
+  "accessTokenTtlSeconds": 2592000,
+  "sessionTtlSeconds": 3600,
+  "auditTtlSeconds": 604800,
+  "modernProtocolEnabled": true,
+  "toolExposure": {
+    "defaultProfile": "compact",
+    "compactEnabled": true,
+    "discoveryBytes": 65536
+  },
+  "allowedOrigins": [
+    "https://chatgpt.com",
+    "https://chat.openai.com"
+  ],
+  "workerThreads": 8,
+  "sseKeepaliveSeconds": 15,
+  "projects": [],
+  "workspaceRoots": [],
+  "executableAliases": {},
+  "capabilityProviders": []
+}

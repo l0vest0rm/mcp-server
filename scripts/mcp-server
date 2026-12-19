@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="${HOME}/.local/share/mcp-server"
+BIN="${ROOT}/bin/mcpd"
+CFG="${ROOT}/config/config.json"
+SEC="${ROOT}/config/secrets.json"
+LOG="${ROOT}/logs/mcpd.log"
+REPO="/Volumes/pssd/repo/mcp-server"
+
+cmd="${1:-help}"
+shift || true
+
+case "$cmd" in
+  owner-code)
+    code="$(python3 - "$SEC" <<'EOF'
+import json, pathlib, sys
+p = pathlib.Path(sys.argv[1])
+if not p.exists():
+    sys.exit("secrets file not found: " + str(p))
+print(json.loads(p.read_text())["oauthOwnerCode"], end="")
+EOF
+)"
+    if [[ "${1:-}" == "--copy" || "${1:-}" == "-c" ]]; then
+      printf '%s' "$code" | pbcopy
+      echo "Owner access code copied to clipboard."
+    else
+      printf '%s\n' "$code"
+    fi
+    ;;
+
+  status)
+    if pgrep -f "${BIN} serve" >/dev/null 2>&1; then
+      pid="$(pgrep -f "${BIN} serve" | head -n 1)"
+      echo "mcpd: running (pid=${pid})"
+      curl -fsS http://127.0.0.1:8790/healthz 2>/dev/null && echo "" || echo "healthz: unreachable"
+    else
+      echo "mcpd: stopped"
+    fi
+    tailscale funnel status 2>/dev/null || true
+    ;;
+
+  start)
+    if pgrep -f "${BIN} serve" >/dev/null 2>&1; then
+      echo "mcpd is already running."
+      exit 0
+    fi
+    mkdir -p "${ROOT}/logs"
+    nohup "${BIN}" serve --config "${CFG}" --secrets "${SEC}" >> "${LOG}" 2>&1 </dev/null &
+    sleep 1
+    curl -fsS http://127.0.0.1:8790/healthz && echo ""
+    ;;
+
+  stop)
+    pkill -f "${BIN} serve" 2>/dev/null || true
+    echo "mcpd stopped."
+    ;;
+
+  restart)
+    "$0" stop
+    sleep 1
+    "$0" start
+    ;;
+
+  logs)
+    tail -n "${1:-50}" -f "${LOG}"
+    ;;
+
+  install)
+    cp "${REPO}/bin/mcpd" "${BIN}"
+    chmod 755 "${BIN}"
+    "$0" restart
+    ;;
+
+  *)
+    cat <<'EOF'
+Usage: mcp-server <command>
+
+Commands:
+  owner-code [--copy|-c]  Show Owner access code (or copy to clipboard)
+  status                  Show mcpd process, /healthz, and Tailscale Funnel status
+  start | stop | restart  Manage local mcpd background daemon
+  logs [lines]            Follow mcpd logs (default: last 50 lines)
+  install                 Copy newly built bin/mcpd and restart
+EOF
+    ;;
+esac

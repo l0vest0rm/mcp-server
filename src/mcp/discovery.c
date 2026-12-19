@@ -1,0 +1,234 @@
+#include "mcp/discovery.h"
+#include "core/crypto.h"
+#include "core/strbuf.h"
+
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
+
+bool principal_allows_tool(const oauth_principal_t *p, const char *tool_name) {
+    if (!p || !p->scoped) return true;
+    for (size_t i = 0; i < p->allowed_tools_count; i++) {
+        if (strcmp(p->allowed_tools[i], tool_name) == 0) return true;
+    }
+    return false;
+}
+
+/* Normalize ASCII lowercase and map '_' and '-' to ' ' for lexical matching */
+static char *normalize_text(arena_t *a, const char *s) {
+    if (!s) return arena_strdup(a, "");
+    size_t n = strlen(s);
+    char *out = arena_alloc(a, n + 1);
+    if (!out) return NULL;
+    for (size_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c == '_' || c == '-') out[i] = ' ';
+        else if (c < 128) out[i] = (char)tolower(c);
+        else out[i] = (char)c;
+    }
+    out[n] = '\0';
+    return out;
+}
+
+typedef struct {
+    const tool_entry_t *entry;
+    int score;
+} ranked_tool_t;
+
+static int cmp_ranked(const void *a, const void *b) {
+    const ranked_tool_t *ra = (const ranked_tool_t *)a;
+    const ranked_tool_t *rb = (const ranked_tool_t *)b;
+    if (rb->score != ra->score) return rb->score - ra->score;
+    return strcmp(ra->entry->name, rb->entry->name);
+}
+
+static int score_tool(arena_t *a, const tool_entry_t *e, const char *norm_query,
+                      char **terms, size_t term_count) {
+    if (term_count == 0) return 10;
+
+    char *n_name = normalize_text(a, e->name);
+    char *n_title = normalize_text(a, e->title);
+    char *n_desc = normalize_text(a, e->description);
+
+    int score = 0;
+    if (strcmp(n_name, norm_query) == 0) score += 1000;
+    else if (strncmp(n_name, norm_query, strlen(norm_query)) == 0) score += 500;
+
+    for (size_t k = 0; k < e->keywords_count; k++) {
+        char *n_kw = normalize_text(a, e->keywords[k]);
+        if (strcmp(n_kw, norm_query) == 0) {
+            score += 400;
+            break;
+        }
+    }
+
+    /* Multi-term AND: every term must match somewhere in name, keywords, title, description, or schema */
+    for (size_t t = 0; t < term_count; t++) {
+        const char *term = terms[t];
+        int tscore = 0;
+        if (strstr(n_name, term)) tscore += 100;
+        if (strstr(n_title, term)) tscore += 60;
+        for (size_t k = 0; k < e->keywords_count; k++) {
+            char *n_kw = normalize_text(a, e->keywords[k]);
+            if (strstr(n_kw, term)) {
+                tscore += 80;
+                break;
+            }
+        }
+        if (strstr(n_desc, term)) tscore += 20;
+        if (tscore == 0 && e->input_schema_json && strcasestr(e->input_schema_json, term)) {
+            tscore += 10;
+        }
+        if (tscore == 0) return 0;
+        score += tscore;
+    }
+    return score;
+}
+
+static size_t decode_cursor_offset(const mcp_config_t *cfg, const char *cursor, const char *gen) {
+    if (!cursor || !cursor[0]) return 0;
+    yyjson_doc *doc = oauth_verify_token(cfg, cursor);
+    if (!doc) return 0;
+    yyjson_val *root = yyjson_doc_get_root(doc);
+    yyjson_val *g = yyjson_obj_get(root, "gen");
+    yyjson_val *off = yyjson_obj_get(root, "offset");
+    size_t res = 0;
+    if (g && yyjson_is_str(g) && strcmp(yyjson_get_str(g), gen) == 0 &&
+        off && yyjson_is_uint(off)) {
+        res = (size_t)yyjson_get_uint(off);
+    }
+    yyjson_doc_free(doc);
+    return res;
+}
+
+static char *encode_cursor(arena_t *a, const mcp_config_t *cfg, const char *gen, size_t offset) {
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_val *root = yyjson_mut_obj(doc);
+    yyjson_mut_doc_set_root(doc, root);
+    yyjson_mut_obj_add_str(doc, root, "gen", gen);
+    yyjson_mut_obj_add_uint(doc, root, "offset", offset);
+    char *tok = oauth_sign_token(a, cfg, doc, 300);
+    yyjson_mut_doc_free(doc);
+    return tok;
+}
+
+char *mcp_search_tools_json(arena_t *a,
+                            const mcp_config_t *cfg,
+                            const tool_snapshot_t *snap,
+                            const oauth_principal_t *principal,
+                            yyjson_val *args) {
+    const char *query = NULL;
+    const char *detail = "summary";
+    const char *cursor = NULL;
+    size_t limit = 3;
+    yyjson_val *names_arr = NULL;
+
+    if (args && yyjson_is_obj(args)) {
+        yyjson_val *qv = yyjson_obj_get(args, "query");
+        if (qv && yyjson_is_str(qv)) query = yyjson_get_str(qv);
+        yyjson_val *dv = yyjson_obj_get(args, "detail");
+        if (dv && yyjson_is_str(dv)) detail = yyjson_get_str(dv);
+        yyjson_val *cv = yyjson_obj_get(args, "cursor");
+        if (cv && yyjson_is_str(cv)) cursor = yyjson_get_str(cv);
+        yyjson_val *lv = yyjson_obj_get(args, "limit");
+        if (lv && yyjson_is_uint(lv)) {
+            limit = (size_t)yyjson_get_uint(lv);
+            if (limit < 1) limit = 1;
+            if (limit > 20) limit = 20;
+        }
+        yyjson_val *nv = yyjson_obj_get(args, "names");
+        if (nv && yyjson_is_arr(nv) && yyjson_arr_size(nv) > 0) names_arr = nv;
+    }
+
+    bool include_schema = (strcmp(detail, "schema") == 0);
+    ranked_tool_t *ranked = arena_calloc(a, snap->count > 0 ? snap->count : 1, sizeof(ranked_tool_t));
+    size_t rcount = 0;
+
+    if (names_arr) {
+        size_t i, m;
+        yyjson_val *nv;
+        yyjson_arr_foreach(names_arr, i, m, nv) {
+            if (!yyjson_is_str(nv)) continue;
+            const tool_entry_t *e = tool_snapshot_find_by_name(snap, yyjson_get_str(nv));
+            if (e && principal_allows_tool(principal, e->name)) {
+                ranked[rcount].entry = e;
+                ranked[rcount].score = 1000;
+                rcount++;
+            }
+        }
+    } else {
+        char *norm_q = normalize_text(a, query ? query : "");
+        char *terms[32];
+        size_t tcount = 0;
+        char *p = norm_q;
+        while (*p && tcount < 32) {
+            while (*p && isspace((unsigned char)*p)) p++;
+            if (!*p) break;
+            char *start = p;
+            while (*p && !isspace((unsigned char)*p)) p++;
+            terms[tcount++] = arena_strndup(a, start, (size_t)(p - start));
+        }
+        for (size_t i = 0; i < snap->count; i++) {
+            const tool_entry_t *e = &snap->entries[i];
+            if (!principal_allows_tool(principal, e->name)) continue;
+            int sc = score_tool(a, e, norm_q, terms, tcount);
+            if (sc > 0) {
+                ranked[rcount].entry = e;
+                ranked[rcount].score = sc;
+                rcount++;
+            }
+        }
+        if (rcount > 1) {
+            qsort(ranked, rcount, sizeof(ranked_tool_t), cmp_ranked);
+        }
+    }
+
+    size_t offset = decode_cursor_offset(cfg, cursor, snap->generation);
+    if (offset > rcount) offset = rcount;
+    size_t end = offset + limit;
+    if (end > rcount) end = rcount;
+
+    yyjson_mut_doc *out = yyjson_mut_doc_new(NULL);
+    yyjson_mut_val *root = yyjson_mut_obj(out);
+    yyjson_mut_doc_set_root(out, root);
+    yyjson_mut_obj_add_str(out, root, "kind", "search");
+
+    yyjson_mut_val *arr = yyjson_mut_arr(out);
+    for (size_t i = offset; i < end; i++) {
+        const tool_entry_t *e = ranked[i].entry;
+        yyjson_mut_val *item = yyjson_mut_obj(out);
+        yyjson_mut_obj_add_str(out, item, "name", e->name);
+        yyjson_mut_obj_add_str(out, item, "tool_ref", e->tool_ref);
+        yyjson_mut_obj_add_str(out, item, "title", e->title);
+        yyjson_mut_obj_add_str(out, item, "description", e->description);
+        if (include_schema) {
+            yyjson_doc *sdoc = yyjson_read(e->input_schema_json, strlen(e->input_schema_json), 0);
+            if (sdoc) {
+                yyjson_mut_obj_add_val(out, item, "inputSchema",
+                                       yyjson_val_mut_copy(out, yyjson_doc_get_root(sdoc)));
+                yyjson_doc_free(sdoc);
+            }
+            if (e->output_schema_json) {
+                yyjson_doc *odoc = yyjson_read(e->output_schema_json, strlen(e->output_schema_json), 0);
+                if (odoc) {
+                    yyjson_mut_obj_add_val(out, item, "outputSchema",
+                                           yyjson_val_mut_copy(out, yyjson_doc_get_root(odoc)));
+                    yyjson_doc_free(odoc);
+                }
+            }
+        }
+        yyjson_mut_arr_append(arr, item);
+    }
+    yyjson_mut_obj_add_val(out, root, "tools", arr);
+    yyjson_mut_obj_add_str(out, root, "view_revision", snap->generation);
+    if (end < rcount) {
+        char *nc = encode_cursor(a, cfg, snap->generation, end);
+        yyjson_mut_obj_add_str(out, root, "next_cursor", nc);
+    } else {
+        yyjson_mut_obj_add_null(out, root, "next_cursor");
+    }
+
+    tool_exec_result_t res = tool_ok_json(a, out);
+    yyjson_mut_doc_free(out);
+    return res.result_json;
+}
