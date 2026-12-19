@@ -4,7 +4,6 @@
 #include "core/config.h"
 #include "net/http.h"
 #include "state/db.h"
-#include <stdbool.h>
 #include <stddef.h>
 #include <yyjson.h>
 

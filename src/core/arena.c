@@ -10,7 +10,7 @@ static size_t align8(size_t n) {
 }
 
 void arena_init(arena_t *a, size_t block_size) {
-    a->head = NULL;
+    a->head = nullptr;
     a->default_block_size = block_size > 0 ? block_size : 16384;
 }
 
@@ -21,7 +21,7 @@ void arena_destroy(arena_t *a) {
         free(b);
         b = next;
     }
-    a->head = NULL;
+    a->head = nullptr;
 }
 
 void *arena_alloc(arena_t *a, size_t size) {
@@ -33,7 +33,7 @@ void *arena_alloc(arena_t *a, size_t size) {
         }
         arena_block_t *b = malloc(sizeof(arena_block_t) + cap);
         if (!b) {
-            return NULL;
+            return nullptr;
         }
         b->next = a->head;
         b->cap = cap;
@@ -47,7 +47,7 @@ void *arena_alloc(arena_t *a, size_t size) {
 
 void *arena_calloc(arena_t *a, size_t count, size_t size) {
     if (count != 0 && size > SIZE_MAX / count) {
-        return NULL;
+        return nullptr;
     }
     size_t total = count * size;
     void *ptr = arena_alloc(a, total);
@@ -59,18 +59,18 @@ void *arena_calloc(arena_t *a, size_t count, size_t size) {
 
 char *arena_strdup(arena_t *a, const char *s) {
     if (!s) {
-        return NULL;
+        return nullptr;
     }
     return arena_strndup(a, s, strlen(s));
 }
 
 char *arena_strndup(arena_t *a, const char *s, size_t n) {
     if (!s) {
-        return NULL;
+        return nullptr;
     }
     char *copy = arena_alloc(a, n + 1);
     if (!copy) {
-        return NULL;
+        return nullptr;
     }
     memcpy(copy, s, n);
     copy[n] = '\0';
@@ -81,16 +81,16 @@ char *arena_sprintf(arena_t *a, const char *fmt, ...) {
     va_list ap, ap2;
     va_start(ap, fmt);
     va_copy(ap2, ap);
-    int needed = vsnprintf(NULL, 0, fmt, ap);
+    int needed = vsnprintf(nullptr, 0, fmt, ap);
     va_end(ap);
     if (needed < 0) {
         va_end(ap2);
-        return NULL;
+        return nullptr;
     }
     char *buf = arena_alloc(a, (size_t)needed + 1);
     if (!buf) {
         va_end(ap2);
-        return NULL;
+        return nullptr;
     }
     vsnprintf(buf, (size_t)needed + 1, fmt, ap2);
     va_end(ap2);

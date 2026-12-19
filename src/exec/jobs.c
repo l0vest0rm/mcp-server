@@ -16,8 +16,8 @@
 
 extern char **environ;
 
-#define MAX_JOBS 128
-#define MAX_JOB_OUTPUT (512 * 1024)
+static constexpr size_t MAX_JOBS = 128;
+static constexpr size_t MAX_JOB_OUTPUT = 512 * 1024;
 
 typedef struct {
     char id[37];
@@ -44,9 +44,9 @@ struct job_manager {
 
 job_manager_t *job_manager_create(void) {
     job_manager_t *jm = calloc(1, sizeof(job_manager_t));
-    if (!jm) return NULL;
-    pthread_mutex_init(&jm->mu, NULL);
-    pthread_cond_init(&jm->cv, NULL);
+    if (!jm) return nullptr;
+    pthread_mutex_init(&jm->mu, nullptr);
+    pthread_cond_init(&jm->cv, nullptr);
     return jm;
 }
 
@@ -64,7 +64,7 @@ void job_manager_destroy(job_manager_t *jm) {
 
     for (size_t i = 0; i < jm->count; i++) {
         job_item_t *j = jm->jobs[i];
-        if (j->thread_started) pthread_join(j->waiter_thread, NULL);
+        if (j->thread_started) pthread_join(j->waiter_thread, nullptr);
         sb_free(&j->stdout_buf);
         sb_free(&j->stderr_buf);
         free(j);
@@ -149,7 +149,7 @@ static void *job_waiter(void *arg) {
     j->finished = true;
     pthread_cond_broadcast(&jm->cv);
     pthread_mutex_unlock(&jm->mu);
-    return NULL;
+    return nullptr;
 }
 
 bool job_start(job_manager_t *jm, const char *exe, char *const argv[],
@@ -174,7 +174,7 @@ bool job_start(job_manager_t *jm, const char *exe, char *const argv[],
     posix_spawn_file_actions_addclose(&fa, err_p[1]);
 
     pid_t pid = 0;
-    int rc = posix_spawn(&pid, exe, &fa, NULL, argv, environ);
+    int rc = posix_spawn(&pid, exe, &fa, nullptr, argv, environ);
     posix_spawn_file_actions_destroy(&fa);
     close(out_p[1]);
     close(err_p[1]);
@@ -196,11 +196,11 @@ bool job_start(job_manager_t *jm, const char *exe, char *const argv[],
     pthread_mutex_lock(&jm->mu);
     if (jm->count < MAX_JOBS) {
         jm->jobs[jm->count++] = j;
-        j->thread_started = (pthread_create(&j->waiter_thread, NULL, job_waiter, j) == 0);
+        j->thread_started = (pthread_create(&j->waiter_thread, nullptr, job_waiter, j) == 0);
     } else {
         pthread_mutex_unlock(&jm->mu);
         kill(pid, SIGKILL);
-        waitpid(pid, NULL, 0);
+        waitpid(pid, nullptr, 0);
         close(j->out_fd);
         close(j->err_fd);
         free(j);
@@ -218,7 +218,7 @@ bool job_observe(job_manager_t *jm, arena_t *a, const char *job_id,
     if (wait_ms > 20000) wait_ms = 20000;
 
     pthread_mutex_lock(&jm->mu);
-    job_item_t *target = NULL;
+    job_item_t *target = nullptr;
     for (size_t i = 0; i < jm->count; i++) {
         if (strcmp(jm->jobs[i]->id, job_id) == 0) {
             target = jm->jobs[i];

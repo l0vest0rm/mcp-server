@@ -5,7 +5,6 @@
 #include "core/arena.h"
 #include "core/config.h"
 #include "exec/registry.h"
-#include <stdbool.h>
 #include <yyjson.h>
 
 /* Executes search_tools against current tool_snapshot_t respecting principal's scoped tool grant */

@@ -31,19 +31,19 @@ const char *http_status_text(int status) {
 }
 
 const char *http_req_header(const http_req_t *req, const char *name) {
-    if (!req || !name) return NULL;
+    if (!req || !name) return nullptr;
     for (size_t i = 0; i < req->header_count; i++) {
         if (strcasecmp(req->headers[i].name, name) == 0) {
             return req->headers[i].value;
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 bool http_req_accepts_sse(const http_req_t *req) {
     const char *acc = http_req_header(req, "accept");
     if (!acc) return false;
-    return strcasestr(acc, "text/event-stream") != NULL;
+    return strcasestr(acc, "text/event-stream") != nullptr;
 }
 
 void http_resp_init(http_resp_t *resp) {
@@ -61,7 +61,7 @@ bool http_resp_set_header(http_resp_t *resp, arena_t *a, const char *name, const
     for (size_t i = 0; i < resp->header_count; i++) {
         if (strcasecmp(resp->headers[i].name, name) == 0) {
             resp->headers[i].value = arena_strdup(a, value);
-            return resp->headers[i].value != NULL;
+            return resp->headers[i].value != nullptr;
         }
     }
     if (resp->header_count >= 32) return false;

@@ -69,7 +69,7 @@ static void test_router(http_req_t *req, http_resp_t *resp, void *vctx) {
 
 static void *server_thread(void *arg) {
     http_server_run((http_server_t *)arg);
-    return NULL;
+    return nullptr;
 }
 
 typedef struct {
@@ -91,7 +91,7 @@ static void http_call(const char *method, const char *url, const char *body,
     sb_init(&out->headers);
 
     CURL *curl = curl_easy_init();
-    assert(curl != NULL);
+    assert(curl != nullptr);
     curl_easy_setopt(curl, CURLOPT_URL, url);
     curl_easy_setopt(curl, CURLOPT_CUSTOMREQUEST, method);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_cb);
@@ -100,7 +100,7 @@ static void http_call(const char *method, const char *url, const char *body,
     curl_easy_setopt(curl, CURLOPT_HEADERDATA, &out->headers);
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 0L);
 
-    struct curl_slist *hdrs = NULL;
+    struct curl_slist *hdrs = nullptr;
     if (content_type) {
         char buf[128];
         snprintf(buf, sizeof(buf), "Content-Type: %s", content_type);
@@ -165,7 +165,7 @@ static void test_core(void) {
 
 static void test_http_and_oauth_e2e(void) {
     char tmpdir[] = "/tmp/mcpd-test-XXXXXX";
-    assert(mkdtemp(tmpdir) != NULL);
+    assert(mkdtemp(tmpdir) != nullptr);
 
     char cfg_path[256], sec_path[256], db_path[256], legacy_path[256];
     snprintf(cfg_path, sizeof(cfg_path), "%s/config.json", tmpdir);
@@ -174,12 +174,12 @@ static void test_http_and_oauth_e2e(void) {
     snprintf(legacy_path, sizeof(legacy_path), "%s/legacy.sqlite3", tmpdir);
 
     FILE *f = fopen(cfg_path, "wb");
-    assert(f != NULL);
+    assert(f != nullptr);
     fprintf(f, "{\"listenHost\":\"127.0.0.1\",\"listenPort\":0,\"publicOrigin\":\"https://rs.m2ai.cc\",\"stateDb\":\"%s\"}", db_path);
     fclose(f);
 
     f = fopen(sec_path, "wb");
-    assert(f != NULL);
+    assert(f != nullptr);
     fprintf(f, "{\"oauthOwnerCode\":\"owner-pass-123\",\"oauthSigningSecret\":\"super-signing-secret-key\"}");
     fclose(f);
 
@@ -191,12 +191,12 @@ static void test_http_and_oauth_e2e(void) {
     assert(db_open(&db, cfg.state_db, err, sizeof(err)));
 
     /* Create a legacy DB and test import-oauth */
-    sqlite3 *ldb = NULL;
+    sqlite3 *ldb = nullptr;
     assert(sqlite3_open(legacy_path, &ldb) == SQLITE_OK);
     assert(sqlite3_exec(ldb,
         "CREATE TABLE oauth_clients(id TEXT PRIMARY KEY, redirect_uris TEXT NOT NULL, secret_hash TEXT, expires_at INTEGER NOT NULL);"
         "INSERT INTO oauth_clients VALUES('legacy-cid','[\"https://chatgpt.com/cb\"]',NULL,9999999999);",
-        NULL, NULL, NULL) == SQLITE_OK);
+        nullptr, nullptr, nullptr) == SQLITE_OK);
     sqlite3_close(ldb);
 
     int imported = 0;
@@ -205,46 +205,46 @@ static void test_http_and_oauth_e2e(void) {
 
     test_app_t app = { .cfg = &cfg, .db = &db };
     http_server_t *srv = http_server_create("127.0.0.1", 0, 4, 1048576, test_router, &app, err, sizeof(err));
-    assert(srv != NULL);
+    assert(srv != nullptr);
     uint16_t port = http_server_bound_port(srv);
     assert(port > 0);
 
     pthread_t th;
-    assert(pthread_create(&th, NULL, server_thread, srv) == 0);
+    assert(pthread_create(&th, nullptr, server_thread, srv) == 0);
 
     char url[512];
     curl_resp_t r;
 
     /* 1. Health */
     snprintf(url, sizeof(url), "http://127.0.0.1:%u/healthz", port);
-    http_call("GET", url, NULL, NULL, NULL, &r);
-    assert(r.status == 200 && strstr(r.body.data, "\"ok\":true") != NULL);
+    http_call("GET", url, nullptr, nullptr, nullptr, &r);
+    assert(r.status == 200 && strstr(r.body.data, "\"ok\":true") != nullptr);
     sb_free(&r.body); sb_free(&r.headers);
 
     /* 2. SSE streaming */
     snprintf(url, sizeof(url), "http://127.0.0.1:%u/sse-test", port);
-    http_call("GET", url, NULL, NULL, NULL, &r);
+    http_call("GET", url, nullptr, nullptr, nullptr, &r);
     assert(r.status == 200);
-    assert(strstr(r.headers.data, "text/event-stream") != NULL);
-    assert(strstr(r.body.data, ": keepalive\n\n") != NULL);
-    assert(strstr(r.body.data, "event: message\ndata: ") != NULL);
+    assert(strstr(r.headers.data, "text/event-stream") != nullptr);
+    assert(strstr(r.body.data, ": keepalive\n\n") != nullptr);
+    assert(strstr(r.body.data, "event: message\ndata: ") != nullptr);
     sb_free(&r.body); sb_free(&r.headers);
 
     /* 3. OAuth metadata */
     snprintf(url, sizeof(url), "http://127.0.0.1:%u/.well-known/oauth-authorization-server", port);
-    http_call("GET", url, NULL, NULL, NULL, &r);
-    assert(r.status == 200 && strstr(r.body.data, "\"issuer\":\"https://rs.m2ai.cc\"") != NULL);
+    http_call("GET", url, nullptr, nullptr, nullptr, &r);
+    assert(r.status == 200 && strstr(r.body.data, "\"issuer\":\"https://rs.m2ai.cc\"") != nullptr);
     sb_free(&r.body); sb_free(&r.headers);
 
     /* 4. OAuth dynamic client registration */
     snprintf(url, sizeof(url), "http://127.0.0.1:%u/oauth/register", port);
     http_call("POST", url, "{\"redirect_uris\":[\"https://gemini.google.com/cb\"],\"token_endpoint_auth_method\":\"none\"}",
-              "application/json", NULL, &r);
+              "application/json", nullptr, &r);
     assert(r.status == 201);
     yyjson_doc *reg_doc = yyjson_read(r.body.data, r.body.len, 0);
-    assert(reg_doc != NULL);
+    assert(reg_doc != nullptr);
     const char *cid_s = yyjson_get_str(yyjson_obj_get(yyjson_doc_get_root(reg_doc), "client_id"));
-    assert(cid_s != NULL && strlen(cid_s) == 36);
+    assert(cid_s != nullptr && strlen(cid_s) == 36);
     char client_id[64];
     snprintf(client_id, sizeof(client_id), "%s", cid_s);
     yyjson_doc_free(reg_doc);
@@ -261,8 +261,8 @@ static void test_http_and_oauth_e2e(void) {
         "http://127.0.0.1:%u/oauth/authorize?client_id=%s&redirect_uri=https%%3A%%2F%%2Fgemini.google.com%%2Fcb"
         "&response_type=code&state=st1&code_challenge=%s&code_challenge_method=S256",
         port, client_id, challenge);
-    http_call("GET", url, NULL, NULL, NULL, &r);
-    assert(r.status == 200 && strstr(r.body.data, "Owner access code") != NULL);
+    http_call("GET", url, nullptr, nullptr, nullptr, &r);
+    assert(r.status == 200 && strstr(r.body.data, "Owner access code") != nullptr);
     sb_free(&r.body); sb_free(&r.headers);
 
     char form_body[1024];
@@ -271,15 +271,15 @@ static void test_http_and_oauth_e2e(void) {
         "&state=st1&code_challenge=%s&owner_code=owner-pass-123&mode=all",
         client_id, challenge);
     snprintf(url, sizeof(url), "http://127.0.0.1:%u/oauth/authorize", port);
-    http_call("POST", url, form_body, "application/x-www-form-urlencoded", NULL, &r);
+    http_call("POST", url, form_body, "application/x-www-form-urlencoded", nullptr, &r);
     assert(r.status == 303);
     const char *loc = strcasestr(r.headers.data, "Location: ");
-    assert(loc != NULL);
+    assert(loc != nullptr);
     const char *code_start = strstr(loc, "code=");
-    assert(code_start != NULL);
+    assert(code_start != nullptr);
     code_start += 5;
     const char *code_end = strchr(code_start, '&');
-    assert(code_end != NULL);
+    assert(code_end != nullptr);
     char auth_code[1024];
     size_t clen = (size_t)(code_end - code_start);
     assert(clen < sizeof(auth_code));
@@ -292,13 +292,13 @@ static void test_http_and_oauth_e2e(void) {
         "grant_type=authorization_code&code=%s&code_verifier=%s&redirect_uri=https%%3A%%2F%%2Fgemini.google.com%%2Fcb&client_id=%s",
         auth_code, verifier, client_id);
     snprintf(url, sizeof(url), "http://127.0.0.1:%u/oauth/token", port);
-    http_call("POST", url, form_body, "application/x-www-form-urlencoded", NULL, &r);
+    http_call("POST", url, form_body, "application/x-www-form-urlencoded", nullptr, &r);
     assert(r.status == 200);
     yyjson_doc *tok_doc = yyjson_read(r.body.data, r.body.len, 0);
-    assert(tok_doc != NULL);
+    assert(tok_doc != nullptr);
     const char *at = yyjson_get_str(yyjson_obj_get(yyjson_doc_get_root(tok_doc), "access_token"));
     const char *rt = yyjson_get_str(yyjson_obj_get(yyjson_doc_get_root(tok_doc), "refresh_token"));
-    assert(at != NULL && rt != NULL);
+    assert(at != nullptr && rt != nullptr);
     char bearer[1024], refresh_tok[1024];
     snprintf(bearer, sizeof(bearer), "Bearer %s", at);
     snprintf(refresh_tok, sizeof(refresh_tok), "%s", rt);
@@ -306,28 +306,28 @@ static void test_http_and_oauth_e2e(void) {
     sb_free(&r.body); sb_free(&r.headers);
 
     /* 7. Replay of same code must be rejected */
-    http_call("POST", url, form_body, "application/x-www-form-urlencoded", NULL, &r);
+    http_call("POST", url, form_body, "application/x-www-form-urlencoded", nullptr, &r);
     assert(r.status == 400);
     sb_free(&r.body); sb_free(&r.headers);
 
     /* 8. Refresh token works */
     snprintf(form_body, sizeof(form_body), "grant_type=refresh_token&refresh_token=%s&client_id=%s", refresh_tok, client_id);
-    http_call("POST", url, form_body, "application/x-www-form-urlencoded", NULL, &r);
-    assert(r.status == 200 && strstr(r.body.data, "\"access_token\"") != NULL);
+    http_call("POST", url, form_body, "application/x-www-form-urlencoded", nullptr, &r);
+    assert(r.status == 200 && strstr(r.body.data, "\"access_token\"") != nullptr);
     sb_free(&r.body); sb_free(&r.headers);
 
     /* 9. /mcp requires valid Bearer */
     snprintf(url, sizeof(url), "http://127.0.0.1:%u/mcp", port);
-    http_call("POST", url, "{}", "application/json", NULL, &r);
+    http_call("POST", url, "{}", "application/json", nullptr, &r);
     assert(r.status == 401);
     sb_free(&r.body); sb_free(&r.headers);
 
     http_call("POST", url, "{}", "application/json", bearer, &r);
-    assert(r.status == 200 && strstr(r.body.data, client_id) != NULL);
+    assert(r.status == 200 && strstr(r.body.data, client_id) != nullptr);
     sb_free(&r.body); sb_free(&r.headers);
 
     http_server_stop(srv);
-    pthread_join(th, NULL);
+    pthread_join(th, nullptr);
     http_server_destroy(srv);
     db_close(&db);
     config_free(&cfg);

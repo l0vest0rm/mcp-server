@@ -23,10 +23,9 @@ typedef struct {
     mcp_kernel_t *kernel;
 } app_ctx_t;
 
-static http_server_t *g_server = NULL;
+static http_server_t *g_server = nullptr;
 
-static void on_signal(int sig) {
-    (void)sig;
+static void on_signal([[maybe_unused]] int sig) {
     if (g_server) {
         http_server_stop(g_server);
     }
@@ -130,9 +129,9 @@ int main(int argc, char **argv) {
         return 2;
     }
     const char *cmd = argv[1];
-    const char *config_path = NULL;
-    const char *secrets_path = NULL;
-    const char *import_from = NULL;
+    const char *config_path = nullptr;
+    const char *secrets_path = nullptr;
+    const char *import_from = nullptr;
 
     for (int i = 2; i < argc; i++) {
         if (strcmp(argv[i], "--config") == 0 && i + 1 < argc) {
@@ -253,7 +252,7 @@ int main(int argc, char **argv) {
 
     log_info("main", "shutting down...");
     http_server_destroy(srv);
-    g_server = NULL;
+    g_server = nullptr;
     provider_manager_destroy(pm);
     job_manager_destroy(job_mgr);
     tool_registry_destroy(&registry);

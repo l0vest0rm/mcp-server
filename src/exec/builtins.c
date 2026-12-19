@@ -19,13 +19,13 @@
 
 static char *read_entire_file(const char *path, size_t max_bytes, size_t *out_len) {
     FILE *f = fopen(path, "rb");
-    if (!f) return NULL;
-    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return NULL; }
+    if (!f) return nullptr;
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return nullptr; }
     long sz = ftell(f);
-    if (sz < 0 || (size_t)sz > max_bytes) { fclose(f); return NULL; }
+    if (sz < 0 || (size_t)sz > max_bytes) { fclose(f); return nullptr; }
     rewind(f);
     char *buf = malloc((size_t)sz + 1);
-    if (!buf) { fclose(f); return NULL; }
+    if (!buf) { fclose(f); return nullptr; }
     size_t nr = fread(buf, 1, (size_t)sz, f);
     fclose(f);
     buf[nr] = '\0';
@@ -54,9 +54,9 @@ static bool write_entire_file_atomic(const char *path, const char *data, size_t 
 }
 
 static const char *arg_str(yyjson_val *obj, const char *key) {
-    if (!obj || !yyjson_is_obj(obj)) return NULL;
+    if (!obj || !yyjson_is_obj(obj)) return nullptr;
     yyjson_val *v = yyjson_obj_get(obj, key);
-    return (v && yyjson_is_str(v)) ? yyjson_get_str(v) : NULL;
+    return (v && yyjson_is_str(v)) ? yyjson_get_str(v) : nullptr;
 }
 
 static uint64_t arg_u64(yyjson_val *obj, const char *key, uint64_t def) {
@@ -75,7 +75,7 @@ static bool arg_bool(yyjson_val *obj, const char *key, bool def) {
 
 /* 1. list_projects */
 static tool_exec_result_t fn_list_projects(tool_exec_ctx_t *ctx) {
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(doc);
     yyjson_mut_doc_set_root(doc, root);
     yyjson_mut_val *arr = yyjson_mut_arr(doc);
@@ -109,10 +109,10 @@ static tool_exec_result_t fn_project_overview(tool_exec_ctx_t *ctx) {
     strbuf_t out, err;
     sb_init(&out); sb_init(&err);
     int code = -1;
-    char *argv[] = { (char *)git_exe, "status", "--short", "--branch", NULL };
+    char *argv[] = { (char *)git_exe, "status", "--short", "--branch", nullptr };
     bool ran = sandbox_run_capture(git_exe, argv, proj->path, 15000, 128 * 1024, &out, &err, &code);
 
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(doc);
     yyjson_mut_doc_set_root(doc, root);
     yyjson_mut_obj_add_str(doc, root, "project_id", proj->id);
@@ -154,7 +154,7 @@ static tool_exec_result_t fn_git(tool_exec_ctx_t *ctx) {
             if (yyjson_is_str(it)) argv[argc++] = (char *)yyjson_get_str(it);
         }
     }
-    argv[argc] = NULL;
+    argv[argc] = nullptr;
 
     strbuf_t out, err;
     sb_init(&out); sb_init(&err);
@@ -165,7 +165,7 @@ static tool_exec_result_t fn_git(tool_exec_ctx_t *ctx) {
         return tool_err_json(ctx->arena, "git_spawn_failed", "failed to execute git");
     }
 
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(doc);
     yyjson_mut_doc_set_root(doc, root);
     yyjson_mut_obj_add_int(doc, root, "exit_code", code);
@@ -186,7 +186,7 @@ static void walk_dir(const char *root_dir, const char *cur_dir, int depth, int m
     if (!d) return;
     size_t rlen = strlen(root_dir);
     struct dirent *ent;
-    while ((ent = readdir(d)) != NULL && *count < max_entries) {
+    while ((ent = readdir(d)) != nullptr && *count < max_entries) {
         if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0 ||
             strcmp(ent->d_name, ".git") == 0 || strcmp(ent->d_name, "node_modules") == 0 ||
             strcmp(ent->d_name, "target") == 0) {
@@ -222,13 +222,13 @@ static tool_exec_result_t fn_list_files(tool_exec_ctx_t *ctx) {
     size_t max_entries = (size_t)arg_u64(ctx->arguments, "max_entries", 200);
     if (max_entries > 2000) max_entries = 2000;
 
-    char *abs_dir = NULL;
+    char *abs_dir = nullptr;
     char err[256];
     if (!sandbox_resolve_path(ctx->arena, ctx->cfg, pid, sub ? sub : ".", false, false, &abs_dir, err, sizeof(err))) {
         return tool_err_json(ctx->arena, "path_denied", err);
     }
 
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(doc);
     yyjson_mut_doc_set_root(doc, root);
     yyjson_mut_val *arr = yyjson_mut_arr(doc);
@@ -249,7 +249,7 @@ static void read_one_file(tool_exec_ctx_t *ctx, const char *pid, const char *pat
     yyjson_mut_val *item = yyjson_mut_obj(doc);
     yyjson_mut_obj_add_strcpy(doc, item, "path", path ? path : "");
 
-    char *abs_path = NULL;
+    char *abs_path = nullptr;
     char err[256];
     if (!sandbox_resolve_path(ctx->arena, ctx->cfg, pid, path, false, false, &abs_path, err, sizeof(err))) {
         yyjson_mut_obj_add_strcpy(doc, item, "error", err);
@@ -297,7 +297,7 @@ static void read_one_file(tool_exec_ctx_t *ctx, const char *pid, const char *pat
 
 static tool_exec_result_t fn_read_files(tool_exec_ctx_t *ctx) {
     const char *pid = arg_str(ctx->arguments, "project_id");
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(doc);
     yyjson_mut_doc_set_root(doc, root);
     yyjson_mut_val *arr = yyjson_mut_arr(doc);
@@ -349,7 +349,7 @@ static void search_file(search_ctx_t *sc, const char *full_path) {
     const char *rel = full_path + strlen(sc->root_dir);
     if (*rel == '/') rel++;
 
-    pcre2_match_data *md = sc->re ? pcre2_match_data_create_from_pattern(sc->re, NULL) : NULL;
+    pcre2_match_data *md = sc->re ? pcre2_match_data_create_from_pattern(sc->re, nullptr) : nullptr;
     size_t line_no = 1;
     const char *p = raw;
     const char *end = raw + len;
@@ -362,12 +362,12 @@ static void search_file(search_ctx_t *sc, const char *full_path) {
             if (line_copy) {
                 memcpy(line_copy, p, llen);
                 line_copy[llen] = '\0';
-                hit = sc->case_sensitive ? (strstr(line_copy, sc->query) != NULL)
-                                         : (strcasestr(line_copy, sc->query) != NULL);
+                hit = sc->case_sensitive ? (strstr(line_copy, sc->query) != nullptr)
+                                         : (strcasestr(line_copy, sc->query) != nullptr);
                 free(line_copy);
             }
         } else if (sc->re && md) {
-            hit = (pcre2_match(sc->re, (PCRE2_SPTR)p, llen, 0, 0, md, NULL) >= 0);
+            hit = (pcre2_match(sc->re, (PCRE2_SPTR)p, llen, 0, 0, md, nullptr) >= 0);
         }
         if (hit) {
             yyjson_mut_val *m = yyjson_mut_obj(sc->doc);
@@ -389,7 +389,7 @@ static void search_walk(search_ctx_t *sc, const char *dir, int depth) {
     DIR *d = opendir(dir);
     if (!d) return;
     struct dirent *ent;
-    while ((ent = readdir(d)) != NULL && sc->matches < sc->max_results) {
+    while ((ent = readdir(d)) != nullptr && sc->matches < sc->max_results) {
         if (strcmp(ent->d_name, ".") == 0 || strcmp(ent->d_name, "..") == 0 ||
             strcmp(ent->d_name, ".git") == 0 || strcmp(ent->d_name, "node_modules") == 0 ||
             strcmp(ent->d_name, "target") == 0 || strcmp(ent->d_name, "build") == 0) {
@@ -413,7 +413,7 @@ static yyjson_mut_val *run_single_search(const char *root_dir, const char *query
         .query = query,
         .literal = literal,
         .case_sensitive = case_sensitive,
-        .re = NULL,
+        .re = nullptr,
         .max_results = max_results,
         .matches = 0,
         .doc = doc,
@@ -422,7 +422,7 @@ static yyjson_mut_val *run_single_search(const char *root_dir, const char *query
     if (!literal) {
         int ec = 0; PCRE2_SIZE eo = 0;
         uint32_t opts = PCRE2_UTF | (case_sensitive ? 0 : PCRE2_CASELESS);
-        sc.re = pcre2_compile((PCRE2_SPTR)query, PCRE2_ZERO_TERMINATED, opts, &ec, &eo, NULL);
+        sc.re = pcre2_compile((PCRE2_SPTR)query, PCRE2_ZERO_TERMINATED, opts, &ec, &eo, nullptr);
     }
     struct stat st;
     if (stat(root_dir, &st) == 0 && S_ISREG(st.st_mode)) {
@@ -442,13 +442,13 @@ static tool_exec_result_t fn_search_text(tool_exec_ctx_t *ctx) {
     size_t max_results = (size_t)arg_u64(ctx->arguments, "max_results", 50);
     if (max_results > 500) max_results = 500;
 
-    char *abs_dir = NULL;
+    char *abs_dir = nullptr;
     char err[256];
     if (!sandbox_resolve_path(ctx->arena, ctx->cfg, pid, sub ? sub : ".", false, false, &abs_dir, err, sizeof(err))) {
         return tool_err_json(ctx->arena, "path_denied", err);
     }
 
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(doc);
     yyjson_mut_doc_set_root(doc, root);
 
@@ -489,7 +489,7 @@ static tool_exec_result_t fn_write_file(tool_exec_ctx_t *ctx) {
     const char *expected_sha = arg_str(ctx->arguments, "expected_sha256");
     if (!path || !content) return tool_err_json(ctx->arena, "invalid_arguments", "path and content required");
 
-    char *abs_path = NULL;
+    char *abs_path = nullptr;
     char err[256];
     if (!sandbox_resolve_path(ctx->arena, ctx->cfg, pid, path, true, true, &abs_path, err, sizeof(err))) {
         return tool_err_json(ctx->arena, "path_denied", err);
@@ -514,7 +514,7 @@ static tool_exec_result_t fn_write_file(tool_exec_ctx_t *ctx) {
     char new_sha[65];
     crypto_sha256_hex(content, clen, new_sha);
 
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(doc);
     yyjson_mut_doc_set_root(doc, root);
     yyjson_mut_obj_add_str(doc, root, "path", path);
@@ -531,7 +531,7 @@ static bool replace_unique(strbuf_t *text, const char *old_t, const char *new_t)
     if (olen == 0 || !text->data) return false;
     char *first = strstr(text->data, old_t);
     if (!first) return false;
-    if (strstr(first + olen, old_t) != NULL) return false; /* must be unique */
+    if (strstr(first + olen, old_t) != nullptr) return false; /* must be unique */
 
     strbuf_t next;
     sb_init(&next);
@@ -549,7 +549,7 @@ static tool_exec_result_t fn_apply_file_edits(tool_exec_ctx_t *ctx) {
     const char *expected_sha = arg_str(ctx->arguments, "expected_sha256");
     if (!path || !expected_sha) return tool_err_json(ctx->arena, "invalid_arguments", "path and expected_sha256 required");
 
-    char *abs_path = NULL;
+    char *abs_path = nullptr;
     char err[256];
     if (!sandbox_resolve_path(ctx->arena, ctx->cfg, pid, path, true, false, &abs_path, err, sizeof(err))) {
         return tool_err_json(ctx->arena, "path_denied", err);
@@ -603,7 +603,7 @@ static tool_exec_result_t fn_apply_file_edits(tool_exec_ctx_t *ctx) {
     size_t new_len = buf.len;
     sb_free(&buf);
 
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(doc);
     yyjson_mut_doc_set_root(doc, root);
     yyjson_mut_obj_add_str(doc, root, "path", path);
@@ -622,7 +622,7 @@ static tool_exec_result_t fn_apply_file_batch(tool_exec_ctx_t *ctx) {
         return tool_err_json(ctx->arena, "invalid_arguments", "operations array required");
     }
 
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(doc);
     yyjson_mut_doc_set_root(doc, root);
     yyjson_mut_val *results = yyjson_mut_arr(doc);
@@ -636,7 +636,7 @@ static tool_exec_result_t fn_apply_file_batch(tool_exec_ctx_t *ctx) {
         yyjson_mut_obj_add_str(doc, res, "op", kind ? kind : "");
         yyjson_mut_obj_add_str(doc, res, "path", path ? path : "");
 
-        char *abs = NULL;
+        char *abs = nullptr;
         char err[256];
         if (!kind || !path ||
             !sandbox_resolve_path(ctx->arena, ctx->cfg, pid, path, true, true, &abs, err, sizeof(err))) {
@@ -650,7 +650,7 @@ static tool_exec_result_t fn_apply_file_batch(tool_exec_ctx_t *ctx) {
             yyjson_mut_obj_add_bool(doc, res, "ok", unlink(abs) == 0);
         } else if (strcmp(kind, "move") == 0) {
             const char *dest = arg_str(op, "destination");
-            char *abs_dst = NULL;
+            char *abs_dst = nullptr;
             bool ok = dest &&
                 sandbox_resolve_path(ctx->arena, ctx->cfg, pid, dest, true, true, &abs_dst, err, sizeof(err)) &&
                 rename(abs, abs_dst) == 0;
@@ -670,7 +670,7 @@ static tool_exec_result_t fn_apply_file_batch(tool_exec_ctx_t *ctx) {
 
 /* 10. list_executables */
 static tool_exec_result_t fn_list_executables(tool_exec_ctx_t *ctx) {
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(doc);
     yyjson_mut_doc_set_root(doc, root);
     yyjson_mut_val *arr = yyjson_mut_arr(doc);
@@ -719,7 +719,7 @@ static yyjson_mut_val *start_one_command(tool_exec_ctx_t *ctx, yyjson_val *cmd,
             if (yyjson_is_str(it)) argv[argc++] = (char *)yyjson_get_str(it);
         }
     }
-    argv[argc] = NULL;
+    argv[argc] = nullptr;
 
     uint64_t timeout_ms = arg_u64(cmd, "timeout_ms", 600000);
     char job_id[37];
@@ -744,7 +744,7 @@ static yyjson_mut_val *start_one_command(tool_exec_ctx_t *ctx, yyjson_val *cmd,
 static tool_exec_result_t fn_run_process(tool_exec_ctx_t *ctx) {
     uint64_t wait_ms = arg_u64(ctx->arguments, "wait_ms", 5000);
     yyjson_val *cmds = yyjson_obj_get(ctx->arguments, "commands");
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
     if (cmds && yyjson_is_arr(cmds)) {
         yyjson_mut_val *root = yyjson_mut_obj(doc);
         yyjson_mut_doc_set_root(doc, root);
@@ -768,7 +768,7 @@ static tool_exec_result_t fn_observe_job(tool_exec_ctx_t *ctx) {
     uint64_t wait_ms = arg_u64(ctx->arguments, "wait_ms", 0);
     const char *jid = arg_str(ctx->arguments, "job_id");
     yyjson_val *jobs = yyjson_obj_get(ctx->arguments, "jobs");
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
 
     if (jid) {
         job_view_t v;
@@ -831,7 +831,7 @@ static tool_exec_result_t fn_cancel_job(tool_exec_ctx_t *ctx) {
     if (!jid || !job_cancel((job_manager_t *)ctx->job_mgr, jid)) {
         return tool_err_json(ctx->arena, "job_not_found", "unknown job_id");
     }
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(doc);
     yyjson_mut_doc_set_root(doc, root);
     yyjson_mut_obj_add_str(doc, root, "job_id", jid);
@@ -847,7 +847,7 @@ static tool_exec_result_t fn_get_operation(tool_exec_ctx_t *ctx) {
     if (!op_id || !op_id[0]) {
         return tool_err_json(ctx->arena, "invalid_arguments", "operation_id required");
     }
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(doc);
     yyjson_mut_doc_set_root(doc, root);
     yyjson_mut_obj_add_str(doc, root, "operation_id", op_id);
@@ -857,19 +857,18 @@ static tool_exec_result_t fn_get_operation(tool_exec_ctx_t *ctx) {
     return r;
 }
 
-void builtins_register_all(tool_snapshot_t *snap, const mcp_config_t *cfg) {
-    (void)cfg;
+void builtins_register_all(tool_snapshot_t *snap, [[maybe_unused]] const mcp_config_t *cfg) {
     const char *kw_proj[] = {"projects", "workspace", "repositories", "项目列表", "工作区"};
     tool_snapshot_add(snap, "list_projects", "List registered projects",
         "List all registered local projects with IDs, paths, descriptions and write/exec permissions.",
-        kw_proj, 5, "{\"type\":\"object\",\"properties\":{}}", NULL,
-        TOOL_KIND_BUILTIN, NULL, NULL, fn_list_projects);
+        kw_proj, 5, "{\"type\":\"object\",\"properties\":{}}", nullptr,
+        TOOL_KIND_BUILTIN, nullptr, nullptr, fn_list_projects);
 
     const char *kw_ov[] = {"git status", "branch", "project overview", "仓库状态", "项目概览"};
     tool_snapshot_add(snap, "project_overview", "Project Git status overview",
         "Inspect Git branch and working tree status for a registered project.",
         kw_ov, 5, "{\"type\":\"object\",\"required\":[\"project_id\"],\"properties\":{\"project_id\":{\"type\":\"string\"}}}",
-        NULL, TOOL_KIND_BUILTIN, NULL, NULL, fn_project_overview);
+        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_project_overview);
 
     const char *kw_git[] = {"git", "diff", "log", "commit", "branch", "版本控制"};
     tool_snapshot_add(snap, "git", "Run native Git subcommand",
@@ -877,14 +876,14 @@ void builtins_register_all(tool_snapshot_t *snap, const mcp_config_t *cfg) {
         kw_git, 6, "{\"type\":\"object\",\"required\":[\"project_id\",\"subcommand\"],\"properties\":{"
         "\"project_id\":{\"type\":\"string\"},\"subcommand\":{\"type\":\"string\"},"
         "\"args\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}}}",
-        NULL, TOOL_KIND_BUILTIN, NULL, NULL, fn_git);
+        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_git);
 
     const char *kw_ls[] = {"list files", "directory", "tree", "列出文件", "目录"};
     tool_snapshot_add(snap, "list_files", "List files in a project",
         "List files and directories under a registered project or workspace root.",
         kw_ls, 5, "{\"type\":\"object\",\"properties\":{\"project_id\":{\"type\":\"string\"},"
         "\"path\":{\"type\":\"string\"},\"max_depth\":{\"type\":\"integer\"},\"max_entries\":{\"type\":\"integer\"}}}",
-        NULL, TOOL_KIND_BUILTIN, NULL, NULL, fn_list_files);
+        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_list_files);
 
     const char *kw_rd[] = {"read file", "view file", "cat", "读取文件", "查看代码"};
     tool_snapshot_add(snap, "read_files", "Read files with SHA-256",
@@ -892,7 +891,7 @@ void builtins_register_all(tool_snapshot_t *snap, const mcp_config_t *cfg) {
         kw_rd, 5, "{\"type\":\"object\",\"properties\":{\"project_id\":{\"type\":\"string\"},"
         "\"path\":{\"type\":\"string\"},\"start_line\":{\"type\":\"integer\"},\"end_line\":{\"type\":\"integer\"},"
         "\"files\":{\"type\":\"array\"}}}",
-        NULL, TOOL_KIND_BUILTIN, NULL, NULL, fn_read_files);
+        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_read_files);
 
     const char *kw_sr[] = {"search", "grep", "find text", "regex", "搜索文本", "查找代码"};
     tool_snapshot_add(snap, "search_text", "Search file contents",
@@ -900,7 +899,7 @@ void builtins_register_all(tool_snapshot_t *snap, const mcp_config_t *cfg) {
         kw_sr, 6, "{\"type\":\"object\",\"properties\":{\"project_id\":{\"type\":\"string\"},"
         "\"path\":{\"type\":\"string\"},\"query\":{\"type\":\"string\"},\"queries\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},"
         "\"literal\":{\"type\":\"boolean\"},\"case_sensitive\":{\"type\":\"boolean\"},\"max_results\":{\"type\":\"integer\"}}}",
-        NULL, TOOL_KIND_BUILTIN, NULL, NULL, fn_search_text);
+        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_search_text);
 
     const char *kw_wr[] = {"write file", "create file", "save", "写入文件", "创建文件"};
     tool_snapshot_add(snap, "write_file", "Write or overwrite a file",
@@ -908,7 +907,7 @@ void builtins_register_all(tool_snapshot_t *snap, const mcp_config_t *cfg) {
         kw_wr, 5, "{\"type\":\"object\",\"required\":[\"path\",\"content\"],\"properties\":{"
         "\"project_id\":{\"type\":\"string\"},\"path\":{\"type\":\"string\"},\"content\":{\"type\":\"string\"},"
         "\"expected_sha256\":{\"type\":\"string\"}}}",
-        NULL, TOOL_KIND_BUILTIN, NULL, NULL, fn_write_file);
+        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_write_file);
 
     const char *kw_ed[] = {"edit file", "replace text", "patch", "修改文件", "替换文本"};
     tool_snapshot_add(snap, "apply_file_edits", "Replace exact text in one file",
@@ -916,20 +915,20 @@ void builtins_register_all(tool_snapshot_t *snap, const mcp_config_t *cfg) {
         kw_ed, 5, "{\"type\":\"object\",\"required\":[\"path\",\"expected_sha256\"],\"properties\":{"
         "\"project_id\":{\"type\":\"string\"},\"path\":{\"type\":\"string\"},\"expected_sha256\":{\"type\":\"string\"},"
         "\"old_text\":{\"type\":\"string\"},\"new_text\":{\"type\":\"string\"},\"edits\":{\"type\":\"array\"}}}",
-        NULL, TOOL_KIND_BUILTIN, NULL, NULL, fn_apply_file_edits);
+        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_apply_file_edits);
 
     const char *kw_bt[] = {"batch file", "delete file", "move file", "rename", "批量文件", "删除文件", "移动文件"};
     tool_snapshot_add(snap, "apply_file_batch", "Batch write, delete or move files",
         "Apply multiple write, delete or move operations in a registered project.",
         kw_bt, 7, "{\"type\":\"object\",\"required\":[\"operations\"],\"properties\":{"
         "\"project_id\":{\"type\":\"string\"},\"operations\":{\"type\":\"array\"}}}",
-        NULL, TOOL_KIND_BUILTIN, NULL, NULL, fn_apply_file_batch);
+        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_apply_file_batch);
 
     const char *kw_ex[] = {"executables", "commands", "aliases", "可执行命令"};
     tool_snapshot_add(snap, "list_executables", "List allowed executable aliases",
         "List configured executable aliases allowed for run_process.",
         kw_ex, 4, "{\"type\":\"object\",\"properties\":{}}",
-        NULL, TOOL_KIND_BUILTIN, NULL, NULL, fn_list_executables);
+        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_list_executables);
 
     const char *kw_rp[] = {"run process", "execute command", "shell", "运行命令", "执行进程"};
     tool_snapshot_add(snap, "run_process", "Execute one or more commands",
@@ -937,7 +936,7 @@ void builtins_register_all(tool_snapshot_t *snap, const mcp_config_t *cfg) {
         kw_rp, 5, "{\"type\":\"object\",\"properties\":{\"project_id\":{\"type\":\"string\"},"
         "\"executable\":{\"type\":\"string\"},\"args\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},"
         "\"wait_ms\":{\"type\":\"integer\"},\"timeout_ms\":{\"type\":\"integer\"},\"commands\":{\"type\":\"array\"}}}",
-        NULL, TOOL_KIND_BUILTIN, NULL, NULL, fn_run_process);
+        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_run_process);
 
     const char *kw_ob[] = {"observe job", "job output", "process status", "查看任务", "进程输出"};
     tool_snapshot_add(snap, "observe_job", "Read process status and incremental output",
@@ -945,17 +944,17 @@ void builtins_register_all(tool_snapshot_t *snap, const mcp_config_t *cfg) {
         kw_ob, 5, "{\"type\":\"object\",\"properties\":{\"job_id\":{\"type\":\"string\"},"
         "\"jobs\":{\"type\":\"array\"},\"stdout_cursor\":{\"type\":\"integer\"},\"stderr_cursor\":{\"type\":\"integer\"},"
         "\"wait_ms\":{\"type\":\"integer\"}}}",
-        NULL, TOOL_KIND_BUILTIN, NULL, NULL, fn_observe_job);
+        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_observe_job);
 
     const char *kw_cn[] = {"cancel job", "kill process", "stop", "取消任务", "终止进程"};
     tool_snapshot_add(snap, "cancel_job", "Cancel a running job",
         "Send SIGTERM to a running process job.",
         kw_cn, 5, "{\"type\":\"object\",\"required\":[\"job_id\"],\"properties\":{\"job_id\":{\"type\":\"string\"}}}",
-        NULL, TOOL_KIND_BUILTIN, NULL, NULL, fn_cancel_job);
+        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_cancel_job);
 
     const char *kw_op[] = {"operation receipt", "idempotency", "操作回执"};
     tool_snapshot_add(snap, "get_operation", "Read operation receipt",
         "Read durable receipt for a previously submitted operation_id.",
         kw_op, 3, "{\"type\":\"object\",\"required\":[\"operation_id\"],\"properties\":{\"operation_id\":{\"type\":\"string\"}}}",
-        NULL, TOOL_KIND_BUILTIN, NULL, NULL, fn_get_operation);
+        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_get_operation);
 }

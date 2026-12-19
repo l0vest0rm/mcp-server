@@ -4,7 +4,6 @@
 #include "core/arena.h"
 #include "core/config.h"
 #include "core/strbuf.h"
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 

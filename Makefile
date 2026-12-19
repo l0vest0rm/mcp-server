@@ -1,7 +1,7 @@
 CC := clang
 HOMEBREW_PREFIX := $(shell brew --prefix)
 
-CFLAGS_COMMON := -std=c17 -Wall -Wextra -Werror -Wpedantic -Wno-unused-parameter \
+CFLAGS_COMMON := -std=c23 -Wall -Wextra -Werror -Wpedantic -Wno-unused-parameter \
 	-D_DARWIN_C_SOURCE \
 	-Isrc \
 	-I$(HOMEBREW_PREFIX)/include

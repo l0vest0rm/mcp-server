@@ -60,22 +60,22 @@ static const char *SCHEMA_SQL =
 
 bool db_open(mcp_db_t *db, const char *path, char *errbuf, size_t errcap) {
     memset(db, 0, sizeof(*db));
-    pthread_mutex_init(&db->mu, NULL);
-    int rc = sqlite3_open_v2(path, &db->conn, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, NULL);
+    pthread_mutex_init(&db->mu, nullptr);
+    int rc = sqlite3_open_v2(path, &db->conn, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_FULLMUTEX, nullptr);
     if (rc != SQLITE_OK) {
         snprintf(errbuf, errcap, "sqlite3_open('%s') failed: %s", path, db->conn ? sqlite3_errmsg(db->conn) : "oom");
         if (db->conn) sqlite3_close(db->conn);
-        db->conn = NULL;
+        db->conn = nullptr;
         pthread_mutex_destroy(&db->mu);
         return false;
     }
-    char *errmsg = NULL;
-    rc = sqlite3_exec(db->conn, SCHEMA_SQL, NULL, NULL, &errmsg);
+    char *errmsg = nullptr;
+    rc = sqlite3_exec(db->conn, SCHEMA_SQL, nullptr, nullptr, &errmsg);
     if (rc != SQLITE_OK) {
         snprintf(errbuf, errcap, "sqlite3 schema migration failed: %s", errmsg ? errmsg : "unknown");
         sqlite3_free(errmsg);
         sqlite3_close(db->conn);
-        db->conn = NULL;
+        db->conn = nullptr;
         pthread_mutex_destroy(&db->mu);
         return false;
     }
@@ -87,7 +87,7 @@ void db_close(mcp_db_t *db) {
     pthread_mutex_lock(&db->mu);
     if (db->conn) {
         sqlite3_close(db->conn);
-        db->conn = NULL;
+        db->conn = nullptr;
     }
     pthread_mutex_unlock(&db->mu);
     pthread_mutex_destroy(&db->mu);
@@ -96,10 +96,10 @@ void db_close(mcp_db_t *db) {
 bool db_oauth_insert_client(mcp_db_t *db, const char *id, const char *redirect_uris_json,
                             const char *secret_hash, uint64_t expires_at) {
     pthread_mutex_lock(&db->mu);
-    sqlite3_stmt *stmt = NULL;
+    sqlite3_stmt *stmt = nullptr;
     const char *sql = "INSERT INTO oauth_clients(id,redirect_uris,secret_hash,expires_at) VALUES(?1,?2,?3,?4)";
     bool ok = false;
-    if (sqlite3_prepare_v2(db->conn, sql, -1, &stmt, NULL) == SQLITE_OK) {
+    if (sqlite3_prepare_v2(db->conn, sql, -1, &stmt, nullptr) == SQLITE_OK) {
         sqlite3_bind_text(stmt, 1, id, -1, SQLITE_TRANSIENT);
         sqlite3_bind_text(stmt, 2, redirect_uris_json, -1, SQLITE_TRANSIENT);
         if (secret_hash) {
@@ -120,10 +120,10 @@ bool db_oauth_get_client(mcp_db_t *db, const char *id,
                          char *secret_hash_buf, size_t secret_hash_cap,
                          bool *has_secret, uint64_t *expires_at) {
     pthread_mutex_lock(&db->mu);
-    sqlite3_stmt *stmt = NULL;
+    sqlite3_stmt *stmt = nullptr;
     const char *sql = "SELECT redirect_uris, secret_hash, expires_at FROM oauth_clients WHERE id=?1";
     bool found = false;
-    if (sqlite3_prepare_v2(db->conn, sql, -1, &stmt, NULL) == SQLITE_OK) {
+    if (sqlite3_prepare_v2(db->conn, sql, -1, &stmt, nullptr) == SQLITE_OK) {
         sqlite3_bind_text(stmt, 1, id, -1, SQLITE_TRANSIENT);
         if (sqlite3_step(stmt) == SQLITE_ROW) {
             const char *uris = (const char *)sqlite3_column_text(stmt, 0);
@@ -154,10 +154,10 @@ bool db_oauth_get_client(mcp_db_t *db, const char *id,
 
 bool db_oauth_consume_code(mcp_db_t *db, const char *code_hash, uint64_t expires_at) {
     pthread_mutex_lock(&db->mu);
-    sqlite3_stmt *stmt = NULL;
+    sqlite3_stmt *stmt = nullptr;
     const char *sql = "INSERT INTO consumed_codes(hash,expires_at) VALUES(?1,?2)";
     bool ok = false;
-    if (sqlite3_prepare_v2(db->conn, sql, -1, &stmt, NULL) == SQLITE_OK) {
+    if (sqlite3_prepare_v2(db->conn, sql, -1, &stmt, nullptr) == SQLITE_OK) {
         sqlite3_bind_text(stmt, 1, code_hash, -1, SQLITE_TRANSIENT);
         sqlite3_bind_int64(stmt, 2, (sqlite3_int64)expires_at);
         ok = (sqlite3_step(stmt) == SQLITE_DONE);
@@ -171,12 +171,12 @@ bool db_session_upsert(mcp_db_t *db, const char *id, const char *client_id,
                        const char *protocol, const char *exposure_profile,
                        uint64_t touched_at) {
     pthread_mutex_lock(&db->mu);
-    sqlite3_stmt *stmt = NULL;
+    sqlite3_stmt *stmt = nullptr;
     const char *sql =
         "INSERT OR REPLACE INTO mcp_sessions(id,client_id,protocol,exposure_profile,touched_at) "
         "VALUES(?1,?2,?3,?4,?5)";
     bool ok = false;
-    if (sqlite3_prepare_v2(db->conn, sql, -1, &stmt, NULL) == SQLITE_OK) {
+    if (sqlite3_prepare_v2(db->conn, sql, -1, &stmt, nullptr) == SQLITE_OK) {
         sqlite3_bind_text(stmt, 1, id, -1, SQLITE_TRANSIENT);
         sqlite3_bind_text(stmt, 2, client_id, -1, SQLITE_TRANSIENT);
         sqlite3_bind_text(stmt, 3, protocol, -1, SQLITE_TRANSIENT);
@@ -195,10 +195,10 @@ bool db_session_get(mcp_db_t *db, const char *id,
                     char *profile_buf, size_t profile_cap,
                     uint64_t *touched_at) {
     pthread_mutex_lock(&db->mu);
-    sqlite3_stmt *stmt = NULL;
+    sqlite3_stmt *stmt = nullptr;
     const char *sql = "SELECT client_id, protocol, exposure_profile, touched_at FROM mcp_sessions WHERE id=?1";
     bool found = false;
-    if (sqlite3_prepare_v2(db->conn, sql, -1, &stmt, NULL) == SQLITE_OK) {
+    if (sqlite3_prepare_v2(db->conn, sql, -1, &stmt, nullptr) == SQLITE_OK) {
         sqlite3_bind_text(stmt, 1, id, -1, SQLITE_TRANSIENT);
         if (sqlite3_step(stmt) == SQLITE_ROW) {
             const char *cid = (const char *)sqlite3_column_text(stmt, 0);
@@ -221,10 +221,10 @@ bool db_session_get(mcp_db_t *db, const char *id,
 
 bool db_session_touch(mcp_db_t *db, const char *id, uint64_t touched_at) {
     pthread_mutex_lock(&db->mu);
-    sqlite3_stmt *stmt = NULL;
+    sqlite3_stmt *stmt = nullptr;
     const char *sql = "UPDATE mcp_sessions SET touched_at=?1 WHERE id=?2";
     bool ok = false;
-    if (sqlite3_prepare_v2(db->conn, sql, -1, &stmt, NULL) == SQLITE_OK) {
+    if (sqlite3_prepare_v2(db->conn, sql, -1, &stmt, nullptr) == SQLITE_OK) {
         sqlite3_bind_int64(stmt, 1, (sqlite3_int64)touched_at);
         sqlite3_bind_text(stmt, 2, id, -1, SQLITE_TRANSIENT);
         ok = (sqlite3_step(stmt) == SQLITE_DONE && sqlite3_changes(db->conn) > 0);
@@ -236,10 +236,10 @@ bool db_session_touch(mcp_db_t *db, const char *id, uint64_t touched_at) {
 
 bool db_session_delete(mcp_db_t *db, const char *id) {
     pthread_mutex_lock(&db->mu);
-    sqlite3_stmt *stmt = NULL;
+    sqlite3_stmt *stmt = nullptr;
     const char *sql = "DELETE FROM mcp_sessions WHERE id=?1";
     bool ok = false;
-    if (sqlite3_prepare_v2(db->conn, sql, -1, &stmt, NULL) == SQLITE_OK) {
+    if (sqlite3_prepare_v2(db->conn, sql, -1, &stmt, nullptr) == SQLITE_OK) {
         sqlite3_bind_text(stmt, 1, id, -1, SQLITE_TRANSIENT);
         ok = (sqlite3_step(stmt) == SQLITE_DONE && sqlite3_changes(db->conn) > 0);
         sqlite3_finalize(stmt);
@@ -250,9 +250,9 @@ bool db_session_delete(mcp_db_t *db, const char *id) {
 
 void db_audit_insert(mcp_db_t *db, const char *method, const char *tool_name, uint64_t created_at) {
     pthread_mutex_lock(&db->mu);
-    sqlite3_stmt *stmt = NULL;
+    sqlite3_stmt *stmt = nullptr;
     const char *sql = "INSERT INTO mcp_audit(method,tool_name,created_at) VALUES(?1,?2,?3)";
-    if (sqlite3_prepare_v2(db->conn, sql, -1, &stmt, NULL) == SQLITE_OK) {
+    if (sqlite3_prepare_v2(db->conn, sql, -1, &stmt, nullptr) == SQLITE_OK) {
         sqlite3_bind_text(stmt, 1, method ? method : "", -1, SQLITE_TRANSIENT);
         if (tool_name) sqlite3_bind_text(stmt, 2, tool_name, -1, SQLITE_TRANSIENT);
         else sqlite3_bind_null(stmt, 2);
@@ -265,7 +265,7 @@ void db_audit_insert(mcp_db_t *db, const char *method, const char *tool_name, ui
 
 void db_maintenance(mcp_db_t *db, uint64_t now, uint64_t session_ttl, uint64_t audit_ttl) {
     pthread_mutex_lock(&db->mu);
-    sqlite3_stmt *stmt = NULL;
+    sqlite3_stmt *stmt = nullptr;
     uint64_t sess_cutoff = now > session_ttl ? now - session_ttl : 0;
     uint64_t audit_cutoff = now > audit_ttl ? now - audit_ttl : 0;
 
@@ -277,7 +277,7 @@ void db_maintenance(mcp_db_t *db, uint64_t now, uint64_t session_ttl, uint64_t a
     };
     uint64_t cutoffs[4] = { now, now, sess_cutoff, audit_cutoff };
     for (int i = 0; i < 4; i++) {
-        if (sqlite3_prepare_v2(db->conn, queries[i], -1, &stmt, NULL) == SQLITE_OK) {
+        if (sqlite3_prepare_v2(db->conn, queries[i], -1, &stmt, nullptr) == SQLITE_OK) {
             sqlite3_bind_int64(stmt, 1, (sqlite3_int64)cutoffs[i]);
             sqlite3_step(stmt);
             sqlite3_finalize(stmt);
@@ -287,8 +287,8 @@ void db_maintenance(mcp_db_t *db, uint64_t now, uint64_t session_ttl, uint64_t a
 }
 
 bool db_import_legacy_oauth(mcp_db_t *db, const char *legacy_db_path, int *imported_clients, char *errbuf, size_t errcap) {
-    sqlite3 *src = NULL;
-    int rc = sqlite3_open_v2(legacy_db_path, &src, SQLITE_OPEN_READWRITE, NULL);
+    sqlite3 *src = nullptr;
+    int rc = sqlite3_open_v2(legacy_db_path, &src, SQLITE_OPEN_READWRITE, nullptr);
     if (rc != SQLITE_OK) {
         snprintf(errbuf, errcap, "failed to open legacy DB '%s': %s", legacy_db_path, src ? sqlite3_errmsg(src) : "oom");
         if (src) sqlite3_close(src);
@@ -296,8 +296,8 @@ bool db_import_legacy_oauth(mcp_db_t *db, const char *legacy_db_path, int *impor
     }
 
     int count = 0;
-    sqlite3_stmt *sel = NULL;
-    rc = sqlite3_prepare_v2(src, "SELECT id, redirect_uris, secret_hash, expires_at FROM oauth_clients", -1, &sel, NULL);
+    sqlite3_stmt *sel = nullptr;
+    rc = sqlite3_prepare_v2(src, "SELECT id, redirect_uris, secret_hash, expires_at FROM oauth_clients", -1, &sel, nullptr);
     if (rc != SQLITE_OK) {
         snprintf(errbuf, errcap, "legacy DB missing oauth_clients table: %s", sqlite3_errmsg(src));
         sqlite3_close(src);
@@ -305,14 +305,14 @@ bool db_import_legacy_oauth(mcp_db_t *db, const char *legacy_db_path, int *impor
     }
 
     pthread_mutex_lock(&db->mu);
-    sqlite3_exec(db->conn, "BEGIN IMMEDIATE;", NULL, NULL, NULL);
-    sqlite3_stmt *ins = NULL;
+    sqlite3_exec(db->conn, "BEGIN IMMEDIATE;", nullptr, nullptr, nullptr);
+    sqlite3_stmt *ins = nullptr;
     rc = sqlite3_prepare_v2(db->conn,
         "INSERT OR IGNORE INTO oauth_clients(id,redirect_uris,secret_hash,expires_at) VALUES(?1,?2,?3,?4)",
-        -1, &ins, NULL);
+        -1, &ins, nullptr);
     if (rc != SQLITE_OK) {
         snprintf(errbuf, errcap, "prepare insert failed: %s", sqlite3_errmsg(db->conn));
-        sqlite3_exec(db->conn, "ROLLBACK;", NULL, NULL, NULL);
+        sqlite3_exec(db->conn, "ROLLBACK;", nullptr, nullptr, nullptr);
         pthread_mutex_unlock(&db->mu);
         sqlite3_finalize(sel);
         sqlite3_close(src);
@@ -338,7 +338,7 @@ bool db_import_legacy_oauth(mcp_db_t *db, const char *legacy_db_path, int *impor
         }
     }
     sqlite3_finalize(ins);
-    sqlite3_exec(db->conn, "COMMIT;", NULL, NULL, NULL);
+    sqlite3_exec(db->conn, "COMMIT;", nullptr, nullptr, nullptr);
     pthread_mutex_unlock(&db->mu);
 
     sqlite3_finalize(sel);

@@ -12,7 +12,7 @@
 #include <strings.h>
 #include <yyjson.h>
 
-#define MODERN_VERSION "2026-07-28"
+static constexpr char MODERN_VERSION[] = "2026-07-28";
 
 typedef enum {
     PROF_NATIVE = 0,
@@ -47,7 +47,7 @@ static bool legacy_protocol_supported(const char *v) {
 
 static void send_rpc_error(http_req_t *req, http_resp_t *resp, int http_status,
                            yyjson_val *id, int code, const char *message) {
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(doc);
     yyjson_mut_doc_set_root(doc, root);
     yyjson_mut_obj_add_str(doc, root, "jsonrpc", "2.0");
@@ -61,7 +61,7 @@ static void send_rpc_error(http_req_t *req, http_resp_t *resp, int http_status,
     yyjson_mut_obj_add_str(doc, err, "message", message);
     yyjson_mut_obj_add_val(doc, root, "error", err);
 
-    char *json = yyjson_mut_write(doc, 0, NULL);
+    char *json = yyjson_mut_write(doc, 0, nullptr);
     http_resp_json(resp, &req->arena, http_status, json);
     free(json);
     yyjson_mut_doc_free(doc);
@@ -85,7 +85,7 @@ static void send_rpc_result(http_req_t *req, http_resp_t *resp, yyjson_val *id,
         }
     }
 
-    yyjson_mut_doc *env = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *env = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(env);
     yyjson_mut_doc_set_root(env, root);
     yyjson_mut_obj_add_str(env, root, "jsonrpc", "2.0");
@@ -95,8 +95,8 @@ static void send_rpc_result(http_req_t *req, http_resp_t *resp, yyjson_val *id,
         yyjson_mut_obj_add_null(env, root, "id");
     }
 
-    char *res_json = yyjson_mut_write(res_doc, 0, NULL);
-    yyjson_doc *parsed_res = res_json ? yyjson_read(res_json, strlen(res_json), 0) : NULL;
+    char *res_json = yyjson_mut_write(res_doc, 0, nullptr);
+    yyjson_doc *parsed_res = res_json ? yyjson_read(res_json, strlen(res_json), 0) : nullptr;
     if (parsed_res) {
         yyjson_mut_obj_add_val(env, root, "result", yyjson_val_mut_copy(env, yyjson_doc_get_root(parsed_res)));
         yyjson_doc_free(parsed_res);
@@ -105,7 +105,7 @@ static void send_rpc_result(http_req_t *req, http_resp_t *resp, yyjson_val *id,
     }
     free(res_json);
 
-    char *out_json = yyjson_mut_write(env, 0, NULL);
+    char *out_json = yyjson_mut_write(env, 0, nullptr);
     yyjson_mut_doc_free(env);
 
     if (http_req_accepts_sse(req)) {
@@ -137,7 +137,7 @@ static yyjson_mut_doc *build_compact_tools_list(exposure_profile_t prof) {
         "\"detail\":{\"type\":\"string\",\"enum\":[\"summary\",\"schema\"]},"
         "\"cursor\":{\"type\":\"string\",\"maxLength\":4096}}}";
 
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(doc);
     yyjson_mut_doc_set_root(doc, root);
     yyjson_mut_val *tools = yyjson_mut_arr(doc);
@@ -179,7 +179,7 @@ static yyjson_mut_doc *build_compact_tools_list(exposure_profile_t prof) {
 }
 
 static yyjson_mut_doc *build_native_tools_list(const tool_snapshot_t *snap, const oauth_principal_t *principal) {
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(doc);
     yyjson_mut_doc_set_root(doc, root);
     yyjson_mut_val *tools = yyjson_mut_arr(doc);
@@ -203,7 +203,7 @@ static yyjson_mut_doc *build_native_tools_list(const tool_snapshot_t *snap, cons
 }
 
 static yyjson_mut_doc *wrap_compact_error(const char *code, const char *message, const char *exec_state) {
-    yyjson_mut_doc *env = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *env = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(env);
     yyjson_mut_doc_set_root(env, root);
     yyjson_mut_obj_add_str(env, root, "kind", "runtime_error");
@@ -214,8 +214,8 @@ static yyjson_mut_doc *wrap_compact_error(const char *code, const char *message,
     yyjson_mut_obj_add_bool(env, err, "retryable", false);
     yyjson_mut_obj_add_val(env, root, "error", err);
 
-    char *text = yyjson_mut_write(env, 0, NULL);
-    yyjson_mut_doc *res = yyjson_mut_doc_new(NULL);
+    char *text = yyjson_mut_write(env, 0, nullptr);
+    yyjson_mut_doc *res = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *rroot = yyjson_mut_obj(res);
     yyjson_mut_doc_set_root(res, rroot);
     yyjson_mut_val *content = yyjson_mut_arr(res);
@@ -224,7 +224,7 @@ static yyjson_mut_doc *wrap_compact_error(const char *code, const char *message,
     yyjson_mut_obj_add_strcpy(res, citem, "text", text ? text : "{}");
     yyjson_mut_arr_append(content, citem);
     yyjson_mut_obj_add_val(res, rroot, "content", content);
-    yyjson_doc *p = text ? yyjson_read(text, strlen(text), 0) : NULL;
+    yyjson_doc *p = text ? yyjson_read(text, strlen(text), 0) : nullptr;
     if (p) {
         yyjson_mut_obj_add_val(res, rroot, "structuredContent", yyjson_val_mut_copy(res, yyjson_doc_get_root(p)));
         yyjson_doc_free(p);
@@ -241,19 +241,19 @@ static yyjson_mut_doc *execute_target_tool(mcp_kernel_t *k, const oauth_principa
     if (!principal_allows_tool(principal, entry->name)) {
         return compact_wrap
             ? wrap_compact_error("tool_not_authorized", "client is not authorized for this tool", "not_started")
-            : NULL;
+            : nullptr;
     }
 
     /* Validate input against tool inputSchema */
     yyjson_doc *sdoc = yyjson_read(entry->input_schema_json, strlen(entry->input_schema_json), 0);
     if (sdoc) {
-        char verr[256] = {0};
+        char verr[256] = {};
         bool valid = mcp_schema_validate(yyjson_doc_get_root(sdoc), args, verr, sizeof(verr));
         yyjson_doc_free(sdoc);
         if (!valid) {
             return compact_wrap
                 ? wrap_compact_error("invalid_arguments", verr[0] ? verr : "schema validation failed", "not_started")
-                : NULL;
+                : nullptr;
         }
     }
 
@@ -281,10 +281,10 @@ static yyjson_mut_doc *execute_target_tool(mcp_kernel_t *k, const oauth_principa
 
     yyjson_doc *raw_res = exec_res.result_json
         ? yyjson_read(exec_res.result_json, strlen(exec_res.result_json), 0)
-        : NULL;
+        : nullptr;
 
     if (!compact_wrap) {
-        yyjson_mut_doc *out = raw_res ? yyjson_doc_mut_copy(raw_res, NULL) : yyjson_mut_doc_new(NULL);
+        yyjson_mut_doc *out = raw_res ? yyjson_doc_mut_copy(raw_res, nullptr) : yyjson_mut_doc_new(nullptr);
         if (!raw_res) {
             yyjson_mut_val *r = yyjson_mut_obj(out);
             yyjson_mut_doc_set_root(out, r);
@@ -295,7 +295,7 @@ static yyjson_mut_doc *execute_target_tool(mcp_kernel_t *k, const oauth_principa
     }
 
     /* Compact invocation envelope */
-    yyjson_mut_doc *env = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *env = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *eroot = yyjson_mut_obj(env);
     yyjson_mut_doc_set_root(env, eroot);
     yyjson_mut_obj_add_str(env, eroot, "kind", "invocation");
@@ -308,8 +308,8 @@ static yyjson_mut_doc *execute_target_tool(mcp_kernel_t *k, const oauth_principa
         yyjson_mut_obj_add_val(env, eroot, "result", yyjson_mut_obj(env));
     }
 
-    char *text = yyjson_mut_write(env, 0, NULL);
-    yyjson_mut_doc *out = yyjson_mut_doc_new(NULL);
+    char *text = yyjson_mut_write(env, 0, nullptr);
+    yyjson_mut_doc *out = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *oroot = yyjson_mut_obj(out);
     yyjson_mut_doc_set_root(out, oroot);
     yyjson_mut_val *content = yyjson_mut_arr(out);
@@ -318,7 +318,7 @@ static yyjson_mut_doc *execute_target_tool(mcp_kernel_t *k, const oauth_principa
     yyjson_mut_obj_add_strcpy(out, citem, "text", text ? text : "{}");
     yyjson_mut_arr_append(content, citem);
     yyjson_mut_obj_add_val(out, oroot, "content", content);
-    yyjson_doc *p = text ? yyjson_read(text, strlen(text), 0) : NULL;
+    yyjson_doc *p = text ? yyjson_read(text, strlen(text), 0) : nullptr;
     if (p) {
         yyjson_mut_obj_add_val(out, oroot, "structuredContent", yyjson_val_mut_copy(out, yyjson_doc_get_root(p)));
         yyjson_doc_free(p);
@@ -350,7 +350,7 @@ static exposure_profile_t choose_initial_profile(const mcp_config_t *cfg, http_r
     bool is_gemini = false;
     if (params && yyjson_is_obj(params)) {
         yyjson_val *ci = yyjson_obj_get(params, "clientInfo");
-        yyjson_val *cn = ci ? yyjson_obj_get(ci, "name") : NULL;
+        yyjson_val *cn = ci ? yyjson_obj_get(ci, "name") : nullptr;
         if (cn && yyjson_is_str(cn)) {
             const char *s = yyjson_get_str(cn);
             is_gemini = (strcasecmp(s, "gemini") == 0 || strcasecmp(s, "google-gemini") == 0);
@@ -398,7 +398,7 @@ void mcp_handle_http(mcp_kernel_t *k, const oauth_principal_t *principal,
             return;
         }
         const char *sid = http_req_header(req, "mcp-session-id");
-        if (!verify_legacy_session(k, principal, sid, NULL)) {
+        if (!verify_legacy_session(k, principal, sid, nullptr)) {
             http_resp_json(resp, &req->arena, 404, "{\"error\":\"session_not_found\"}");
             return;
         }
@@ -424,7 +424,7 @@ void mcp_handle_http(mcp_kernel_t *k, const oauth_principal_t *principal,
             return;
         }
         const char *sid = http_req_header(req, "mcp-session-id");
-        if (!verify_legacy_session(k, principal, sid, NULL)) {
+        if (!verify_legacy_session(k, principal, sid, nullptr)) {
             http_resp_json(resp, &req->arena, 404, "{\"error\":\"session_not_found\"}");
             return;
         }
@@ -441,7 +441,7 @@ void mcp_handle_http(mcp_kernel_t *k, const oauth_principal_t *principal,
     yyjson_doc *doc = yyjson_read(req->body, req->body_len, 0);
     if (!doc || !yyjson_is_obj(yyjson_doc_get_root(doc))) {
         if (doc) yyjson_doc_free(doc);
-        send_rpc_error(req, resp, 400, NULL, -32700, "Parse error");
+        send_rpc_error(req, resp, 400, nullptr, -32700, "Parse error");
         return;
     }
 
@@ -458,10 +458,10 @@ void mcp_handle_http(mcp_kernel_t *k, const oauth_principal_t *principal,
     const char *method = yyjson_get_str(method_v);
 
     /* Detect Modern 2026-07-28 vs Legacy */
-    yyjson_val *meta = (params && yyjson_is_obj(params)) ? yyjson_obj_get(params, "_meta") : NULL;
+    yyjson_val *meta = (params && yyjson_is_obj(params)) ? yyjson_obj_get(params, "_meta") : nullptr;
     yyjson_val *meta_ver = (meta && yyjson_is_obj(meta))
-        ? yyjson_obj_get(meta, "io.modelcontextprotocol/protocolVersion") : NULL;
-    bool is_modern = (meta_ver != NULL) || header_modern || strcmp(method, "server/discover") == 0;
+        ? yyjson_obj_get(meta, "io.modelcontextprotocol/protocolVersion") : nullptr;
+    bool is_modern = (meta_ver != nullptr) || header_modern || strcmp(method, "server/discover") == 0;
 
     if (is_modern) {
         if (!k->cfg->modern_protocol_enabled) {
@@ -498,7 +498,7 @@ void mcp_handle_http(mcp_kernel_t *k, const oauth_principal_t *principal,
             return;
         }
         if (strcmp(method, "tools/call") == 0) {
-            yyjson_val *tn = (params && yyjson_is_obj(params)) ? yyjson_obj_get(params, "name") : NULL;
+            yyjson_val *tn = (params && yyjson_is_obj(params)) ? yyjson_obj_get(params, "name") : nullptr;
             const char *mcp_name_hdr = http_req_header(req, "mcp-name");
             if (!tn || !yyjson_is_str(tn) || !mcp_name_hdr || strcmp(mcp_name_hdr, yyjson_get_str(tn)) != 0) {
                 send_rpc_error(req, resp, 400, id, -32020, "Missing or mismatched Mcp-Name header");
@@ -521,7 +521,7 @@ void mcp_handle_http(mcp_kernel_t *k, const oauth_principal_t *principal,
 
     /* Modern server/discover */
     if (is_modern && strcmp(method, "server/discover") == 0) {
-        yyjson_mut_doc *res = yyjson_mut_doc_new(NULL);
+        yyjson_mut_doc *res = yyjson_mut_doc_new(nullptr);
         yyjson_mut_val *r = yyjson_mut_obj(res);
         yyjson_mut_doc_set_root(res, r);
         const char *vers[] = {MODERN_VERSION, "2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"};
@@ -553,7 +553,7 @@ void mcp_handle_http(mcp_kernel_t *k, const oauth_principal_t *principal,
         db_session_upsert(k->db, sid, principal->client_id, req_ver, profile_name(prof), now_unix_sec());
         http_resp_set_header(resp, &req->arena, "Mcp-Session-Id", sid);
 
-        yyjson_mut_doc *res = yyjson_mut_doc_new(NULL);
+        yyjson_mut_doc *res = yyjson_mut_doc_new(nullptr);
         yyjson_mut_val *r = yyjson_mut_obj(res);
         yyjson_mut_doc_set_root(res, r);
         yyjson_mut_obj_add_str(res, r, "protocolVersion", req_ver);
@@ -575,7 +575,7 @@ void mcp_handle_http(mcp_kernel_t *k, const oauth_principal_t *principal,
     }
 
     if (strcmp(method, "ping") == 0) {
-        yyjson_mut_doc *res = yyjson_mut_doc_new(NULL);
+        yyjson_mut_doc *res = yyjson_mut_doc_new(nullptr);
         yyjson_mut_doc_set_root(res, yyjson_mut_obj(res));
         send_rpc_result(req, resp, id, res, is_modern);
         yyjson_mut_doc_free(res);
@@ -618,8 +618,8 @@ void mcp_handle_http(mcp_kernel_t *k, const oauth_principal_t *principal,
     }
 
     if (strcmp(method, "tools/call") == 0) {
-        yyjson_val *name_v = (params && yyjson_is_obj(params)) ? yyjson_obj_get(params, "name") : NULL;
-        yyjson_val *args_v = (params && yyjson_is_obj(params)) ? yyjson_obj_get(params, "arguments") : NULL;
+        yyjson_val *name_v = (params && yyjson_is_obj(params)) ? yyjson_obj_get(params, "name") : nullptr;
+        yyjson_val *args_v = (params && yyjson_is_obj(params)) ? yyjson_obj_get(params, "arguments") : nullptr;
         if (!name_v || !yyjson_is_str(name_v)) {
             send_rpc_error(req, resp, 400, id, -32602, "Missing tool name");
             tool_snapshot_release(snap);
@@ -632,7 +632,7 @@ void mcp_handle_http(mcp_kernel_t *k, const oauth_principal_t *principal,
             if (strcmp(tname, "search_tools") == 0) {
                 char *sr_json = mcp_search_tools_json(&req->arena, k->cfg, snap, principal, args_v);
                 yyjson_doc *sr_doc = yyjson_read(sr_json, strlen(sr_json), 0);
-                yyjson_mut_doc *res = sr_doc ? yyjson_doc_mut_copy(sr_doc, NULL) : yyjson_mut_doc_new(NULL);
+                yyjson_mut_doc *res = sr_doc ? yyjson_doc_mut_copy(sr_doc, nullptr) : yyjson_mut_doc_new(nullptr);
                 if (sr_doc) yyjson_doc_free(sr_doc);
                 send_rpc_result(req, resp, id, res, is_modern);
                 yyjson_mut_doc_free(res);
@@ -641,9 +641,9 @@ void mcp_handle_http(mcp_kernel_t *k, const oauth_principal_t *principal,
                 return;
             }
             if (strcmp(tname, "call_tool") == 0) {
-                yyjson_val *ref_v = (args_v && yyjson_is_obj(args_v)) ? yyjson_obj_get(args_v, "tool_ref") : NULL;
-                yyjson_val *inner_args = (args_v && yyjson_is_obj(args_v)) ? yyjson_obj_get(args_v, "arguments") : NULL;
-                yyjson_doc *parsed_gemini_args = NULL;
+                yyjson_val *ref_v = (args_v && yyjson_is_obj(args_v)) ? yyjson_obj_get(args_v, "tool_ref") : nullptr;
+                yyjson_val *inner_args = (args_v && yyjson_is_obj(args_v)) ? yyjson_obj_get(args_v, "arguments") : nullptr;
+                yyjson_doc *parsed_gemini_args = nullptr;
 
                 if (!ref_v || !yyjson_is_str(ref_v) || !inner_args) {
                     yyjson_mut_doc *err = wrap_compact_error("invalid_arguments", "tool_ref and arguments are required", "not_started");
@@ -685,7 +685,7 @@ void mcp_handle_http(mcp_kernel_t *k, const oauth_principal_t *principal,
                 }
 
                 const tool_entry_t *entry = tool_snapshot_find_by_ref(snap, yyjson_get_str(ref_v));
-                yyjson_mut_doc *res = NULL;
+                yyjson_mut_doc *res = nullptr;
                 if (!entry) {
                     res = wrap_compact_error("stale_tool_ref", "tool_ref not found; re-run search_tools", "not_started");
                 } else {
@@ -712,7 +712,7 @@ void mcp_handle_http(mcp_kernel_t *k, const oauth_principal_t *principal,
             yyjson_doc_free(doc);
             return;
         }
-        yyjson_doc *empty_args = NULL;
+        yyjson_doc *empty_args = nullptr;
         if (!args_v) {
             empty_args = yyjson_read("{}", 2, 0);
             args_v = yyjson_doc_get_root(empty_args);

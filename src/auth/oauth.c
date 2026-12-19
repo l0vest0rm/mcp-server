@@ -8,8 +8,7 @@
 #include <string.h>
 #include <strings.h>
 
-#define MAX_REDIRECT_URIS 10
-#define MAX_TOOL_GRANT_BYTES 2048
+static constexpr size_t MAX_REDIRECT_URIS = 10;
 
 static const char *oauth_resource_url(arena_t *a, const mcp_config_t *cfg) {
     return arena_sprintf(a, "%s/mcp", cfg->public_origin);
@@ -22,35 +21,35 @@ char *oauth_sign_token(arena_t *a, const mcp_config_t *cfg, yyjson_mut_doc *clai
 
     size_t jlen = 0;
     char *json = yyjson_mut_write(claims_doc, 0, &jlen);
-    if (!json) return NULL;
+    if (!json) return nullptr;
 
     size_t b64_cap = ((jlen * 4) + 2) / 3 + 2;
     char *payload = arena_alloc(a, b64_cap);
     if (!payload) {
         free(json);
-        return NULL;
+        return nullptr;
     }
     size_t plen = crypto_base64url_encode((const uint8_t *)json, jlen, payload, b64_cap);
     free(json);
-    if (plen == 0) return NULL;
+    if (plen == 0) return nullptr;
 
     char mac[48];
     if (!crypto_hmac_sha256_b64url(cfg->oauth_signing_secret, payload, mac)) {
-        return NULL;
+        return nullptr;
     }
     return arena_sprintf(a, "%s.%s", payload, mac);
 }
 
 yyjson_doc *oauth_verify_token(const mcp_config_t *cfg, const char *token_str) {
-    if (!token_str) return NULL;
+    if (!token_str) return nullptr;
     const char *dot = strchr(token_str, '.');
-    if (!dot || dot == token_str || dot[1] == '\0') return NULL;
+    if (!dot || dot == token_str || dot[1] == '\0') return nullptr;
 
     size_t plen = (size_t)(dot - token_str);
-    if (plen > 8192) return NULL;
+    if (plen > 8192) return nullptr;
 
     char *payload = malloc(plen + 1);
-    if (!payload) return NULL;
+    if (!payload) return nullptr;
     memcpy(payload, token_str, plen);
     payload[plen] = '\0';
 
@@ -59,33 +58,33 @@ yyjson_doc *oauth_verify_token(const mcp_config_t *cfg, const char *token_str) {
                   crypto_const_eq(expected_mac, dot + 1);
     if (!mac_ok) {
         free(payload);
-        return NULL;
+        return nullptr;
     }
 
     size_t dec_cap = (plen * 3) / 4 + 4;
     uint8_t *dec = malloc(dec_cap);
     if (!dec) {
         free(payload);
-        return NULL;
+        return nullptr;
     }
     size_t dec_len = 0;
     bool dec_ok = crypto_base64url_decode(payload, plen, dec, dec_cap, &dec_len);
     free(payload);
     if (!dec_ok) {
         free(dec);
-        return NULL;
+        return nullptr;
     }
 
     yyjson_doc *doc = yyjson_read((const char *)dec, dec_len, 0);
     free(dec);
-    if (!doc) return NULL;
+    if (!doc) return nullptr;
 
     yyjson_val *root = yyjson_doc_get_root(doc);
     yyjson_val *exp = yyjson_obj_get(root, "exp");
     if (!root || !yyjson_is_obj(root) || !exp || !yyjson_is_uint(exp) ||
         yyjson_get_uint(exp) <= now_unix_sec()) {
         yyjson_doc_free(doc);
-        return NULL;
+        return nullptr;
     }
     return doc;
 }
@@ -97,9 +96,9 @@ static bool extract_tool_grant(arena_t *a, yyjson_val *root, const char *full_ki
     const char *kind = yyjson_get_str(kind_v);
 
     if (strcmp(kind, full_kind) == 0) {
-        if (yyjson_obj_get(root, "allowed_tools") != NULL) return false;
+        if (yyjson_obj_get(root, "allowed_tools") != nullptr) return false;
         *is_scoped = false;
-        *out_tools = NULL;
+        *out_tools = nullptr;
         *out_count = 0;
         return true;
     }
@@ -146,11 +145,11 @@ bool oauth_verify_bearer(const mcp_config_t *cfg, http_req_t *req, oauth_princip
         out->client_id = arena_strdup(&req->arena, yyjson_get_str(cid));
     }
     yyjson_doc_free(doc);
-    return ok && out->client_id != NULL;
+    return ok && out->client_id != nullptr;
 }
 
 void oauth_handle_protected_resource(const mcp_config_t *cfg, http_req_t *req, http_resp_t *resp) {
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(doc);
     yyjson_mut_doc_set_root(doc, root);
 
@@ -163,14 +162,14 @@ void oauth_handle_protected_resource(const mcp_config_t *cfg, http_req_t *req, h
     yyjson_mut_arr_add_str(doc, scopes, "mcp:access");
     yyjson_mut_obj_add_val(doc, root, "scopes_supported", scopes);
 
-    char *json = yyjson_mut_write(doc, 0, NULL);
+    char *json = yyjson_mut_write(doc, 0, nullptr);
     http_resp_json(resp, &req->arena, 200, json);
     free(json);
     yyjson_mut_doc_free(doc);
 }
 
 void oauth_handle_auth_server_metadata(const mcp_config_t *cfg, http_req_t *req, http_resp_t *resp) {
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(doc);
     yyjson_mut_doc_set_root(doc, root);
 
@@ -192,14 +191,13 @@ void oauth_handle_auth_server_metadata(const mcp_config_t *cfg, http_req_t *req,
     yyjson_mut_obj_add_val(doc, root, "code_challenge_methods_supported", yyjson_mut_arr_with_str(doc, pkce_methods, 1));
     yyjson_mut_obj_add_bool(doc, root, "authorization_response_iss_parameter_supported", true);
 
-    char *json = yyjson_mut_write(doc, 0, NULL);
+    char *json = yyjson_mut_write(doc, 0, nullptr);
     http_resp_json(resp, &req->arena, 200, json);
     free(json);
     yyjson_mut_doc_free(doc);
 }
 
-void oauth_handle_register(const mcp_config_t *cfg, mcp_db_t *db, http_req_t *req, http_resp_t *resp) {
-    (void)cfg;
+void oauth_handle_register([[maybe_unused]] const mcp_config_t *cfg, mcp_db_t *db, http_req_t *req, http_resp_t *resp) {
     yyjson_doc *doc = yyjson_read(req->body, req->body_len, 0);
     if (!doc || !yyjson_is_obj(yyjson_doc_get_root(doc))) {
         if (doc) yyjson_doc_free(doc);
@@ -239,18 +237,18 @@ void oauth_handle_register(const mcp_config_t *cfg, mcp_db_t *db, http_req_t *re
     char client_id[37];
     crypto_uuid_v4(client_id);
 
-    char client_secret[65] = {0};
-    char secret_hash[65] = {0};
+    char client_secret[65] = {};
+    char secret_hash[65] = {};
     bool has_secret = (strcmp(auth_method, "none") != 0);
     if (has_secret) {
         crypto_random_hex(32, client_secret);
         crypto_sha256_hex(client_secret, 64, secret_hash);
     }
 
-    char *uris_json = yyjson_val_write(uris, 0, NULL);
+    char *uris_json = yyjson_val_write(uris, 0, nullptr);
     uint64_t now = now_unix_sec();
     uint64_t exp = now + 31536000u;
-    bool inserted = uris_json && db_oauth_insert_client(db, client_id, uris_json, has_secret ? secret_hash : NULL, exp);
+    bool inserted = uris_json && db_oauth_insert_client(db, client_id, uris_json, has_secret ? secret_hash : nullptr, exp);
     free(uris_json);
     if (!inserted) {
         yyjson_doc_free(doc);
@@ -258,7 +256,7 @@ void oauth_handle_register(const mcp_config_t *cfg, mcp_db_t *db, http_req_t *re
         return;
     }
 
-    yyjson_mut_doc *out = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *out = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *oroot = yyjson_mut_obj(out);
     yyjson_mut_doc_set_root(out, oroot);
     yyjson_mut_obj_add_strcpy(out, oroot, "client_id", client_id);
@@ -292,7 +290,7 @@ void oauth_handle_register(const mcp_config_t *cfg, mcp_db_t *db, http_req_t *re
         yyjson_mut_obj_add_uint(out, oroot, "client_secret_expires_at", exp);
     }
 
-    char *resp_json = yyjson_mut_write(out, 0, NULL);
+    char *resp_json = yyjson_mut_write(out, 0, nullptr);
     http_resp_json(resp, &req->arena, 201, resp_json);
     free(resp_json);
     yyjson_mut_doc_free(out);
@@ -303,7 +301,7 @@ static bool client_redirect_allowed(mcp_db_t *db, const char *client_id, const c
     if (!client_id || !redirect_uri) return false;
     char uris_buf[4096];
     uint64_t exp = 0;
-    if (!db_oauth_get_client(db, client_id, uris_buf, sizeof(uris_buf), NULL, 0, NULL, &exp)) {
+    if (!db_oauth_get_client(db, client_id, uris_buf, sizeof(uris_buf), nullptr, 0, nullptr, &exp)) {
         return false;
     }
     if (exp <= now_unix_sec()) return false;
@@ -328,7 +326,7 @@ static bool client_redirect_allowed(mcp_db_t *db, const char *client_id, const c
 static bool client_secret_valid(mcp_db_t *db, const char *client_id, const char *supplied_secret) {
     char secret_hash[128];
     bool has_secret = false;
-    if (!db_oauth_get_client(db, client_id, NULL, 0, secret_hash, sizeof(secret_hash), &has_secret, NULL)) {
+    if (!db_oauth_get_client(db, client_id, nullptr, 0, secret_hash, sizeof(secret_hash), &has_secret, nullptr)) {
         return false;
     }
     if (!has_secret) return true;
@@ -421,7 +419,7 @@ void oauth_handle_authorize_post(const mcp_config_t *cfg, mcp_db_t *db, http_req
     char nonce[37];
     crypto_uuid_v4(nonce);
 
-    yyjson_mut_doc *cdoc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *cdoc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *croot = yyjson_mut_obj(cdoc);
     yyjson_mut_doc_set_root(cdoc, croot);
     yyjson_mut_obj_add_str(cdoc, croot, "kind", "code");
@@ -454,8 +452,8 @@ void oauth_handle_authorize_post(const mcp_config_t *cfg, mcp_db_t *db, http_req
 }
 
 static void parse_basic_auth(arena_t *a, const http_req_t *req, const char **out_id, const char **out_secret) {
-    *out_id = NULL;
-    *out_secret = NULL;
+    *out_id = nullptr;
+    *out_secret = nullptr;
     const char *auth = http_req_header(req, "authorization");
     if (!auth || strncasecmp(auth, "Basic ", 6) != 0) return;
     const char *enc = auth + 6;
@@ -483,16 +481,16 @@ void oauth_handle_token(const mcp_config_t *cfg, mcp_db_t *db, http_req_t *req, 
         return;
     }
 
-    const char *basic_id = NULL, *basic_secret = NULL;
+    const char *basic_id = nullptr, *basic_secret = nullptr;
     parse_basic_auth(&req->arena, req, &basic_id, &basic_secret);
     const char *req_client = kv_get(&form, "client_id");
     if (!req_client || !req_client[0]) req_client = basic_id;
     const char *req_secret = kv_get(&form, "client_secret");
     if (!req_secret || !req_secret[0]) req_secret = basic_secret;
 
-    const char *client_id = NULL;
+    const char *client_id = nullptr;
     bool is_scoped = false;
-    const char **allowed_tools = NULL;
+    const char **allowed_tools = nullptr;
     size_t allowed_tools_count = 0;
 
     if (strcmp(grant_type, "authorization_code") == 0) {
@@ -573,7 +571,7 @@ void oauth_handle_token(const mcp_config_t *cfg, mcp_db_t *db, http_req_t *req, 
 
     const char *resource = oauth_resource_url(&req->arena, cfg);
 
-    yyjson_mut_doc *adoc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *adoc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *aroot = yyjson_mut_obj(adoc);
     yyjson_mut_doc_set_root(adoc, aroot);
     yyjson_mut_obj_add_str(adoc, aroot, "kind", is_scoped ? "scoped_access" : "access");
@@ -587,7 +585,7 @@ void oauth_handle_token(const mcp_config_t *cfg, mcp_db_t *db, http_req_t *req, 
     char *access_token = oauth_sign_token(&req->arena, cfg, adoc, cfg->access_token_ttl_seconds);
     yyjson_mut_doc_free(adoc);
 
-    yyjson_mut_doc *rfdoc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *rfdoc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *rfroot = yyjson_mut_obj(rfdoc);
     yyjson_mut_doc_set_root(rfdoc, rfroot);
     yyjson_mut_obj_add_str(rfdoc, rfroot, "kind", is_scoped ? "scoped_refresh" : "refresh");
@@ -603,7 +601,7 @@ void oauth_handle_token(const mcp_config_t *cfg, mcp_db_t *db, http_req_t *req, 
         return;
     }
 
-    yyjson_mut_doc *out = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *out = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *oroot = yyjson_mut_obj(out);
     yyjson_mut_doc_set_root(out, oroot);
     yyjson_mut_obj_add_str(out, oroot, "access_token", access_token);
@@ -612,7 +610,7 @@ void oauth_handle_token(const mcp_config_t *cfg, mcp_db_t *db, http_req_t *req, 
     yyjson_mut_obj_add_str(out, oroot, "refresh_token", refresh_token);
     yyjson_mut_obj_add_str(out, oroot, "scope", "mcp:access");
 
-    char *resp_json = yyjson_mut_write(out, 0, NULL);
+    char *resp_json = yyjson_mut_write(out, 0, nullptr);
     http_resp_set_header(resp, &req->arena, "Cache-Control", "no-store");
     http_resp_json(resp, &req->arena, 200, resp_json);
     free(resp_json);

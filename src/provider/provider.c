@@ -57,7 +57,7 @@ struct provider_manager {
 };
 
 static char *xstrdup(const char *s) {
-    if (!s) return NULL;
+    if (!s) return nullptr;
     size_t n = strlen(s);
     char *p = malloc(n + 1);
     if (p) memcpy(p, s, n + 1);
@@ -65,13 +65,13 @@ static char *xstrdup(const char *s) {
 }
 
 static const char *find_exec_alias(const mcp_config_t *cfg, const char *alias) {
-    if (!cfg || !alias) return NULL;
+    if (!cfg || !alias) return nullptr;
     for (size_t i = 0; i < cfg->exec_aliases_count; i++) {
         if (strcmp(cfg->exec_aliases[i].alias, alias) == 0) {
             return cfg->exec_aliases[i].path;
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 static bool read_bearer_token(const char *path, char *out, size_t cap) {
@@ -105,7 +105,7 @@ static bool http_mcp_post(const provider_item_t *p, const char *req_json, uint64
     if (!p->url || strncmp(p->url, "http://127.0.0.1:", 17) != 0) {
         return false;
     }
-    char token[256] = {0};
+    char token[256] = {};
     bool has_tok = p->bearer_token_file && read_bearer_token(p->bearer_token_file, token, sizeof(token));
 
     CURL *curl = curl_easy_init();
@@ -120,7 +120,7 @@ static bool http_mcp_post(const provider_item_t *p, const char *req_json, uint64
     curl_easy_setopt(curl, CURLOPT_NOPROXY, "*");
     curl_easy_setopt(curl, CURLOPT_TIMEOUT_MS, (long)(timeout_ms > 0 ? timeout_ms : 10000));
 
-    struct curl_slist *hdrs = NULL;
+    struct curl_slist *hdrs = nullptr;
     hdrs = curl_slist_append(hdrs, "Content-Type: application/json");
     hdrs = curl_slist_append(hdrs, "Accept: application/json");
     hdrs = curl_slist_append(hdrs, "MCP-Protocol-Version: 2025-06-18");
@@ -167,10 +167,10 @@ static bool stdio_ensure_started(const mcp_config_t *cfg, provider_item_t *p) {
     char **argv = calloc(p->args_count + 2, sizeof(char *));
     argv[0] = (char *)exe;
     for (size_t i = 0; i < p->args_count; i++) argv[i + 1] = p->args[i];
-    argv[p->args_count + 1] = NULL;
+    argv[p->args_count + 1] = nullptr;
 
     pid_t pid = 0;
-    int rc = posix_spawn(&pid, exe, &fa, NULL, argv, environ);
+    int rc = posix_spawn(&pid, exe, &fa, nullptr, argv, environ);
     posix_spawn_file_actions_destroy(&fa);
     free(argv);
     close(in_pipe[0]);
@@ -266,12 +266,12 @@ static void add_discovered_tools(tool_snapshot_t *snap, const provider_item_t *p
             }
         }
 
-        char *in_schema = yyjson_val_write(sv, 0, NULL);
+        char *in_schema = yyjson_val_write(sv, 0, nullptr);
         yyjson_val *ov_out = yyjson_obj_get(t, "outputSchema");
-        char *out_schema = (ov_out && yyjson_is_obj(ov_out)) ? yyjson_val_write(ov_out, 0, NULL) : NULL;
+        char *out_schema = (ov_out && yyjson_is_obj(ov_out)) ? yyjson_val_write(ov_out, 0, nullptr) : nullptr;
 
         tool_snapshot_add(snap, name_buf, title, desc, kws, kw_count,
-                          in_schema, out_schema, p->kind, p->id, up_name, NULL);
+                          in_schema, out_schema, p->kind, p->id, up_name, nullptr);
         free(in_schema);
         free(out_schema);
     }
@@ -281,14 +281,14 @@ provider_manager_t *provider_manager_create(const mcp_config_t *cfg,
                                             tool_registry_t *registry,
                                             register_builtins_fn reg_builtins) {
     provider_manager_t *pm = calloc(1, sizeof(provider_manager_t));
-    if (!pm) return NULL;
+    if (!pm) return nullptr;
     pm->cfg = cfg;
     pm->registry = registry;
     pm->reg_builtins = reg_builtins;
     atomic_init(&pm->stopping, false);
 
-    yyjson_mut_val *root = cfg->raw_doc ? yyjson_mut_doc_get_root(cfg->raw_doc) : NULL;
-    yyjson_mut_val *arr = root ? yyjson_mut_obj_get(root, "capabilityProviders") : NULL;
+    yyjson_mut_val *root = cfg->raw_doc ? yyjson_mut_doc_get_root(cfg->raw_doc) : nullptr;
+    yyjson_mut_val *arr = root ? yyjson_mut_obj_get(root, "capabilityProviders") : nullptr;
     if (arr && yyjson_mut_is_arr(arr) && yyjson_mut_arr_size(arr) > 0) {
         size_t n = yyjson_mut_arr_size(arr);
         pm->items = calloc(n, sizeof(provider_item_t));
@@ -301,7 +301,7 @@ provider_manager_t *provider_manager_create(const mcp_config_t *cfg,
             if (!kv || !yyjson_mut_is_str(kv) || !idv || !yyjson_mut_is_str(idv)) continue;
 
             provider_item_t *p = &pm->items[pm->count];
-            pthread_mutex_init(&p->io_mu, NULL);
+            pthread_mutex_init(&p->io_mu, nullptr);
             p->stdin_fd = -1;
             p->stdout_fd = -1;
             p->id = xstrdup(yyjson_mut_get_str(idv));
@@ -362,7 +362,7 @@ void provider_manager_refresh(provider_manager_t *pm) {
                 yyjson_doc *doc = yyjson_read(resp.data, resp.len, 0);
                 if (doc) {
                     yyjson_val *res = yyjson_obj_get(yyjson_doc_get_root(doc), "result");
-                    yyjson_val *tools = res ? yyjson_obj_get(res, "tools") : NULL;
+                    yyjson_val *tools = res ? yyjson_obj_get(res, "tools") : nullptr;
                     add_discovered_tools(snap, p, tools);
                     yyjson_doc_free(doc);
                 }
@@ -382,7 +382,7 @@ void provider_manager_refresh(provider_manager_t *pm) {
                     yyjson_doc *doc = yyjson_read(list_r.data, list_r.len, 0);
                     if (doc) {
                         yyjson_val *res = yyjson_obj_get(yyjson_doc_get_root(doc), "result");
-                        yyjson_val *tools = res ? yyjson_obj_get(res, "tools") : NULL;
+                        yyjson_val *tools = res ? yyjson_obj_get(res, "tools") : nullptr;
                         add_discovered_tools(snap, p, tools);
                         yyjson_doc_free(doc);
                     }
@@ -396,7 +396,7 @@ void provider_manager_refresh(provider_manager_t *pm) {
                 "\"project_id\":{\"type\":\"string\"},\"paths\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}}}";
             tool_snapshot_add(snap, p->tool_name, p->tool_name,
                               p->description ? p->description : "Transform project files",
-                              NULL, 0, schema, NULL, TOOL_KIND_FILE_TRANSFORM, p->id, p->tool_name, NULL);
+                              nullptr, 0, schema, nullptr, TOOL_KIND_FILE_TRANSFORM, p->id, p->tool_name, nullptr);
         }
     }
 
@@ -413,20 +413,20 @@ static void *bg_refresh_main(void *arg) {
             provider_manager_refresh(pm);
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 void provider_manager_start_bg(provider_manager_t *pm, uint32_t interval_sec) {
     if (!pm || pm->bg_started) return;
     pm->interval_sec = interval_sec > 0 ? interval_sec : 30;
-    pm->bg_started = (pthread_create(&pm->bg_thread, NULL, bg_refresh_main, pm) == 0);
+    pm->bg_started = (pthread_create(&pm->bg_thread, nullptr, bg_refresh_main, pm) == 0);
 }
 
 void provider_manager_destroy(provider_manager_t *pm) {
     if (!pm) return;
     atomic_store(&pm->stopping, true);
     if (pm->bg_started) {
-        pthread_join(pm->bg_thread, NULL);
+        pthread_join(pm->bg_thread, nullptr);
     }
     for (size_t i = 0; i < pm->count; i++) {
         provider_item_t *p = &pm->items[i];
@@ -434,7 +434,7 @@ void provider_manager_destroy(provider_manager_t *pm) {
         if (p->stdout_fd >= 0) close(p->stdout_fd);
         if (p->pid > 0) {
             kill(p->pid, SIGTERM);
-            waitpid(p->pid, NULL, 0);
+            waitpid(p->pid, nullptr, 0);
         }
         pthread_mutex_destroy(&p->io_mu);
         free(p->id);
@@ -455,7 +455,7 @@ tool_exec_result_t provider_dispatch(const tool_entry_t *entry, tool_exec_ctx_t 
     if (!pm || !entry->provider_id) {
         return tool_err_json(ctx->arena, "provider_unavailable", "provider manager not initialized");
     }
-    provider_item_t *target = NULL;
+    provider_item_t *target = nullptr;
     for (size_t i = 0; i < pm->count; i++) {
         if (strcmp(pm->items[i].id, entry->provider_id) == 0) {
             target = &pm->items[i];
@@ -466,7 +466,7 @@ tool_exec_result_t provider_dispatch(const tool_entry_t *entry, tool_exec_ctx_t 
         return tool_err_json(ctx->arena, "provider_disabled", "provider is not enabled");
     }
 
-    yyjson_mut_doc *rpc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *rpc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *r = yyjson_mut_obj(rpc);
     yyjson_mut_doc_set_root(rpc, r);
     yyjson_mut_obj_add_str(rpc, r, "jsonrpc", "2.0");
@@ -480,7 +480,7 @@ tool_exec_result_t provider_dispatch(const tool_entry_t *entry, tool_exec_ctx_t 
         yyjson_mut_obj_add_val(rpc, params, "arguments", yyjson_mut_obj(rpc));
     }
     yyjson_mut_obj_add_val(rpc, r, "params", params);
-    char *req_json = yyjson_mut_write(rpc, 0, NULL);
+    char *req_json = yyjson_mut_write(rpc, 0, nullptr);
     yyjson_mut_doc_free(rpc);
 
     strbuf_t resp;
@@ -509,7 +509,7 @@ tool_exec_result_t provider_dispatch(const tool_entry_t *entry, tool_exec_ctx_t 
         return tool_err_json(ctx->arena, "provider_rpc_error", "upstream provider returned RPC error");
     }
     yyjson_val *is_err = yyjson_obj_get(res_v, "isError");
-    char *out_json = yyjson_val_write(res_v, 0, NULL);
+    char *out_json = yyjson_val_write(res_v, 0, nullptr);
     tool_exec_result_t ret = {
         .result_json = arena_strdup(ctx->arena, out_json ? out_json : "{}"),
         .is_error = (is_err && yyjson_is_bool(is_err) && yyjson_get_bool(is_err))

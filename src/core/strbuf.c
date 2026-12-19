@@ -7,14 +7,14 @@
 #include <string.h>
 
 void sb_init(strbuf_t *sb) {
-    sb->data = NULL;
+    sb->data = nullptr;
     sb->len = 0;
     sb->cap = 0;
 }
 
 void sb_free(strbuf_t *sb) {
     free(sb->data);
-    sb->data = NULL;
+    sb->data = nullptr;
     sb->len = 0;
     sb->cap = 0;
 }
@@ -83,7 +83,7 @@ bool sb_appendf(strbuf_t *sb, const char *fmt, ...) {
     va_list ap, ap2;
     va_start(ap, fmt);
     va_copy(ap2, ap);
-    int needed = vsnprintf(NULL, 0, fmt, ap);
+    int needed = vsnprintf(nullptr, 0, fmt, ap);
     va_end(ap);
     if (needed < 0) {
         va_end(ap2);
@@ -153,7 +153,7 @@ static int hex_val(char c) {
 char *url_decode_arena(arena_t *a, const char *s, size_t len, bool plus_as_space) {
     char *out = arena_alloc(a, len + 1);
     if (!out) {
-        return NULL;
+        return nullptr;
     }
     size_t j = 0;
     for (size_t i = 0; i < len; i++) {
@@ -176,7 +176,7 @@ char *url_decode_arena(arena_t *a, const char *s, size_t len, bool plus_as_space
 }
 
 bool parse_urlencoded(arena_t *a, const char *s, size_t len, bool plus_as_space, kv_list_t *out) {
-    out->items = NULL;
+    out->items = nullptr;
     out->count = 0;
     out->cap = 0;
     if (!s || len == 0) {
@@ -215,11 +215,11 @@ bool parse_urlencoded(arena_t *a, const char *s, size_t len, bool plus_as_space,
 }
 
 const char *kv_get(const kv_list_t *list, const char *key) {
-    if (!list || !key) return NULL;
+    if (!list || !key) return nullptr;
     for (size_t i = 0; i < list->count; i++) {
         if (strcmp(list->items[i].key, key) == 0) {
             return list->items[i].val;
         }
     }
-    return NULL;
+    return nullptr;
 }

@@ -6,37 +6,37 @@
 #include <string.h>
 
 static char *dup_str(const char *s) {
-    if (!s) return NULL;
+    if (!s) return nullptr;
     size_t n = strlen(s);
     char *p = malloc(n + 1);
-    if (!p) return NULL;
+    if (!p) return nullptr;
     memcpy(p, s, n + 1);
     return p;
 }
 
 static char *read_file_all(const char *path, size_t *out_len) {
     FILE *f = fopen(path, "rb");
-    if (!f) return NULL;
+    if (!f) return nullptr;
     if (fseek(f, 0, SEEK_END) != 0) {
         fclose(f);
-        return NULL;
+        return nullptr;
     }
     long sz = ftell(f);
     if (sz < 0 || sz > 16 * 1024 * 1024) {
         fclose(f);
-        return NULL;
+        return nullptr;
     }
     rewind(f);
     char *buf = malloc((size_t)sz + 1);
     if (!buf) {
         fclose(f);
-        return NULL;
+        return nullptr;
     }
     size_t nread = fread(buf, 1, (size_t)sz, f);
     fclose(f);
     if (nread != (size_t)sz) {
         free(buf);
-        return NULL;
+        return nullptr;
     }
     buf[sz] = '\0';
     if (out_len) *out_len = (size_t)sz;
@@ -47,7 +47,7 @@ static void merge_obj(yyjson_mut_doc *doc, yyjson_mut_val *base, yyjson_val *ove
     if (!yyjson_mut_is_obj(base) || !yyjson_is_obj(overlay)) return;
     yyjson_val *k, *v;
     yyjson_obj_iter it = yyjson_obj_iter_with(overlay);
-    while ((k = yyjson_obj_iter_next(&it)) != NULL) {
+    while ((k = yyjson_obj_iter_next(&it)) != nullptr) {
         v = yyjson_obj_iter_get_val(k);
         const char *key = yyjson_get_str(k);
         yyjson_mut_val *existing = yyjson_mut_obj_get(base, key);
@@ -93,7 +93,7 @@ bool config_load(const char *config_path, const char *secrets_path, mcp_config_t
     }
 
     yyjson_read_err rerr;
-    yyjson_doc *base_doc = yyjson_read_opts(base_raw, base_len, 0, NULL, &rerr);
+    yyjson_doc *base_doc = yyjson_read_opts(base_raw, base_len, 0, nullptr, &rerr);
     free(base_raw);
     if (!base_doc || !yyjson_is_obj(yyjson_doc_get_root(base_doc))) {
         snprintf(errbuf, errcap, "invalid JSON in config '%s': %s", config_path, rerr.msg ? rerr.msg : "root not object");
@@ -101,7 +101,7 @@ bool config_load(const char *config_path, const char *secrets_path, mcp_config_t
         return false;
     }
 
-    yyjson_mut_doc *mdoc = yyjson_doc_mut_copy(base_doc, NULL);
+    yyjson_mut_doc *mdoc = yyjson_doc_mut_copy(base_doc, nullptr);
     yyjson_doc_free(base_doc);
     if (!mdoc) {
         snprintf(errbuf, errcap, "out of memory copying config JSON");
@@ -117,7 +117,7 @@ bool config_load(const char *config_path, const char *secrets_path, mcp_config_t
             yyjson_mut_doc_free(mdoc);
             return false;
         }
-        yyjson_doc *sec_doc = yyjson_read_opts(sec_raw, sec_len, 0, NULL, &rerr);
+        yyjson_doc *sec_doc = yyjson_read_opts(sec_raw, sec_len, 0, nullptr, &rerr);
         free(sec_raw);
         if (!sec_doc || !yyjson_is_obj(yyjson_doc_get_root(sec_doc))) {
             snprintf(errbuf, errcap, "invalid JSON in secrets '%s': %s", secrets_path, rerr.msg ? rerr.msg : "root not object");
@@ -197,8 +197,8 @@ bool config_load(const char *config_path, const char *secrets_path, mcp_config_t
             size_t idx, max;
             yyjson_mut_arr_foreach(projects, idx, max, item) {
                 if (!yyjson_mut_is_obj(item)) continue;
-                const char *id = get_str_or(item, "id", NULL);
-                const char *path = get_str_or(item, "path", NULL);
+                const char *id = get_str_or(item, "id", nullptr);
+                const char *path = get_str_or(item, "path", nullptr);
                 if (!id || !path) continue;
                 mcp_project_cfg_t *p = &out->projects[out->projects_count++];
                 p->id = dup_str(id);
@@ -219,7 +219,7 @@ bool config_load(const char *config_path, const char *secrets_path, mcp_config_t
             size_t idx, max;
             yyjson_mut_arr_foreach(wroots, idx, max, item) {
                 if (!yyjson_mut_is_obj(item)) continue;
-                const char *path = get_str_or(item, "path", NULL);
+                const char *path = get_str_or(item, "path", nullptr);
                 if (!path) continue;
                 mcp_workspace_root_t *w = &out->workspace_roots[out->workspace_roots_count++];
                 w->path = dup_str(path);

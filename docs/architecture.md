@@ -1,8 +1,8 @@
-# mcp-server 架构设计（纯 C17 单机版）
+# mcp-server 架构设计（纯 C23 单机版）
 
 ## 1. 目标与边界
 
-`mcp-server`（二进制 `mcpd`）是专为单机 macOS 设计的纯 C17 单进程 MCP Server，通过 **Tailscale + VPS 极简 Nginx 反代** 对外提供 HTTPS 服务（`https://rs.m2ai.cc`），支持 ChatGPT 网页版、Codex 与 Gemini 网页版。
+`mcp-server`（二进制 `mcpd`）是专为单机 macOS 设计的纯 C23 单进程 MCP Server，通过 **Tailscale + VPS 极简 Nginx 反代** 对外提供 HTTPS 服务（`https://rs.m2ai.cc`），支持 ChatGPT 网页版、Codex 与 Gemini 网页版。
 
 与原分布式 `mcp-runtime` 相比，彻底移除 WSS Tunnel、`/control/v1`、动态 Runner 注册、多 Runner 协调与跨机归属，将控制面与执行面合二为一。
 
@@ -28,7 +28,7 @@
 
 ## 3. 技术栈（macOS 原生优先）
 
-- 编译器：`clang -std=c17 -Wall -Wextra -Werror`（测试默认开启 `-fsanitize=address,undefined`）
+- 编译器：`clang -std=c23 -Wall -Wextra -Werror`（测试默认开启 `-fsanitize=address,undefined`）
 - 网络：`kqueue` 主事件循环 + 固定 `pthread` Worker Pool + `llhttp`（HTTP/1.1 解析）
 - JSON：`yyjson`
 - 数据库：`sqlite3`（WAL 模式，单库 `mcp.sqlite3`）

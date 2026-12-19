@@ -1,7 +1,6 @@
 #ifndef MCP_CORE_CRYPTO_H
 #define MCP_CORE_CRYPTO_H
 
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 

@@ -3,7 +3,6 @@
 
 #include "core/config.h"
 #include "exec/registry.h"
-#include <stdbool.h>
 
 typedef struct provider_manager provider_manager_t;
 

@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define MAX_SCHEMA_DEPTH 32
+static constexpr int MAX_SCHEMA_DEPTH = 32;
 
 static bool matches_type_name(yyjson_val *v, const char *t) {
     if (strcmp(t, "object") == 0) return yyjson_is_obj(v);
@@ -19,15 +19,15 @@ static bool matches_type_name(yyjson_val *v, const char *t) {
 }
 
 static yyjson_val *resolve_ref(yyjson_val *root_schema, const char *ref) {
-    if (!ref) return NULL;
-    const char *prefix = NULL;
+    if (!ref) return nullptr;
+    const char *prefix = nullptr;
     if (strncmp(ref, "#/$defs/", 8) == 0) prefix = "$defs";
     else if (strncmp(ref, "#/definitions/", 14) == 0) prefix = "definitions";
-    else return NULL;
+    else return nullptr;
 
     const char *name = ref + (prefix[0] == '$' ? 8 : 14);
     yyjson_val *defs = yyjson_obj_get(root_schema, prefix);
-    if (!defs || !yyjson_is_obj(defs)) return NULL;
+    if (!defs || !yyjson_is_obj(defs)) return nullptr;
     return yyjson_obj_get(defs, name);
 }
 
@@ -118,10 +118,10 @@ static bool validate_node(yyjson_val *root_schema, yyjson_val *schema, yyjson_va
             int ec = 0;
             PCRE2_SIZE eo = 0;
             pcre2_code *re = pcre2_compile((PCRE2_SPTR)yyjson_get_str(pat), PCRE2_ZERO_TERMINATED,
-                                           PCRE2_UTF, &ec, &eo, NULL);
+                                           PCRE2_UTF, &ec, &eo, nullptr);
             if (re) {
-                pcre2_match_data *md = pcre2_match_data_create_from_pattern(re, NULL);
-                pcre2_match_context *mc = pcre2_match_context_create(NULL);
+                pcre2_match_data *md = pcre2_match_data_create_from_pattern(re, nullptr);
+                pcre2_match_context *mc = pcre2_match_context_create(nullptr);
                 pcre2_set_match_limit(mc, 10000);
                 int rc = pcre2_match(re, (PCRE2_SPTR)yyjson_get_str(inst), slen, 0, 0, md, mc);
                 pcre2_match_context_free(mc);
@@ -191,7 +191,7 @@ static bool validate_node(yyjson_val *root_schema, yyjson_val *schema, yyjson_va
         size_t i, m;
         yyjson_obj_foreach(inst, i, m, k, v) {
             const char *kname = yyjson_get_str(k);
-            yyjson_val *ps = (props && yyjson_is_obj(props)) ? yyjson_obj_get(props, kname) : NULL;
+            yyjson_val *ps = (props && yyjson_is_obj(props)) ? yyjson_obj_get(props, kname) : nullptr;
             if (ps) {
                 if (!validate_node(root_schema, ps, v, depth + 1, errbuf, errcap)) return false;
             } else if (forbid_addl) {
@@ -206,7 +206,7 @@ static bool validate_node(yyjson_val *root_schema, yyjson_val *schema, yyjson_va
     yyjson_val *any_of = yyjson_obj_get(schema, "anyOf");
     if (any_of && yyjson_is_arr(any_of)) {
         bool matched = false;
-        char suberr[128] = {0};
+        char suberr[128] = {};
         size_t i, m;
         yyjson_val *sub;
         yyjson_arr_foreach(any_of, i, m, sub) {
@@ -224,7 +224,7 @@ static bool validate_node(yyjson_val *root_schema, yyjson_val *schema, yyjson_va
     yyjson_val *one_of = yyjson_obj_get(schema, "oneOf");
     if (one_of && yyjson_is_arr(one_of)) {
         int matches = 0;
-        char suberr[128] = {0};
+        char suberr[128] = {};
         size_t i, m;
         yyjson_val *sub;
         yyjson_arr_foreach(one_of, i, m, sub) {

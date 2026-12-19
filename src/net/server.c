@@ -17,7 +17,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#define WAKE_IDENT 1
+static constexpr uintptr_t WAKE_IDENT = 1;
 
 typedef struct conn_ctx {
     int fd;
@@ -144,13 +144,13 @@ static int on_message_complete(llhttp_t *p) {
 
 static conn_ctx_t *conn_create(int fd, size_t max_body_bytes) {
     conn_ctx_t *c = calloc(1, sizeof(conn_ctx_t));
-    if (!c) return NULL;
+    if (!c) return nullptr;
     c->fd = fd;
     c->max_body_bytes = max_body_bytes;
     c->req = calloc(1, sizeof(http_req_t));
     if (!c->req) {
         free(c);
-        return NULL;
+        return nullptr;
     }
     arena_init(&c->req->arena, 16384);
     c->req->fd = fd;
@@ -196,7 +196,7 @@ static void enqueue_request(http_server_t *srv, http_req_t *req) {
         return;
     }
     node->req = req;
-    node->next = NULL;
+    node->next = nullptr;
 
     pthread_mutex_lock(&srv->queue_mu);
     if (srv->queue_tail) {
@@ -219,7 +219,7 @@ static void *worker_main(void *arg) {
         job_node_t *node = srv->queue_head;
         if (node) {
             srv->queue_head = node->next;
-            if (!srv->queue_head) srv->queue_tail = NULL;
+            if (!srv->queue_head) srv->queue_tail = nullptr;
         }
         bool stopping = atomic_load(&srv->stopping);
         pthread_mutex_unlock(&srv->queue_mu);
@@ -245,7 +245,7 @@ static void *worker_main(void *arg) {
         arena_destroy(&req->arena);
         free(req);
     }
-    return NULL;
+    return nullptr;
 }
 
 http_server_t *http_server_create(const char *host, uint16_t port,
@@ -257,7 +257,7 @@ http_server_t *http_server_create(const char *host, uint16_t port,
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) {
         snprintf(errbuf, errcap, "socket() failed: %s", strerror(errno));
-        return NULL;
+        return nullptr;
     }
     int yes = 1;
     setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
@@ -271,18 +271,18 @@ http_server_t *http_server_create(const char *host, uint16_t port,
     } else if (inet_pton(AF_INET, host, &addr.sin_addr) != 1) {
         snprintf(errbuf, errcap, "invalid listenHost '%s'", host);
         close(fd);
-        return NULL;
+        return nullptr;
     }
 
     if (bind(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
         snprintf(errbuf, errcap, "bind(%s:%u) failed: %s", host ? host : "0.0.0.0", port, strerror(errno));
         close(fd);
-        return NULL;
+        return nullptr;
     }
     if (listen(fd, 128) != 0) {
         snprintf(errbuf, errcap, "listen() failed: %s", strerror(errno));
         close(fd);
-        return NULL;
+        return nullptr;
     }
     set_nonblocking(fd);
 
@@ -296,24 +296,24 @@ http_server_t *http_server_create(const char *host, uint16_t port,
     if (kq < 0) {
         snprintf(errbuf, errcap, "kqueue() failed: %s", strerror(errno));
         close(fd);
-        return NULL;
+        return nullptr;
     }
 
     struct kevent evs[2];
-    EV_SET(&evs[0], fd, EVFILT_READ, EV_ADD | EV_ENABLE, 0, 0, NULL);
-    EV_SET(&evs[1], WAKE_IDENT, EVFILT_USER, EV_ADD | EV_CLEAR, 0, 0, NULL);
-    if (kevent(kq, evs, 2, NULL, 0, NULL) < 0) {
+    EV_SET(&evs[0], fd, EVFILT_READ, EV_ADD | EV_ENABLE, 0, 0, nullptr);
+    EV_SET(&evs[1], WAKE_IDENT, EVFILT_USER, EV_ADD | EV_CLEAR, 0, 0, nullptr);
+    if (kevent(kq, evs, 2, nullptr, 0, nullptr) < 0) {
         snprintf(errbuf, errcap, "kevent init failed: %s", strerror(errno));
         close(kq);
         close(fd);
-        return NULL;
+        return nullptr;
     }
 
     http_server_t *srv = calloc(1, sizeof(http_server_t));
     if (!srv) {
         close(kq);
         close(fd);
-        return NULL;
+        return nullptr;
     }
     srv->listen_fd = fd;
     srv->kq = kq;
@@ -323,11 +323,11 @@ http_server_t *http_server_create(const char *host, uint16_t port,
     srv->handler_ctx = handler_ctx;
     atomic_init(&srv->stopping, false);
     srv->worker_count = worker_threads > 0 ? worker_threads : 4;
-    pthread_mutex_init(&srv->queue_mu, NULL);
-    pthread_cond_init(&srv->queue_cv, NULL);
+    pthread_mutex_init(&srv->queue_mu, nullptr);
+    pthread_cond_init(&srv->queue_cv, nullptr);
     srv->workers = calloc(srv->worker_count, sizeof(pthread_t));
     for (uint32_t i = 0; i < srv->worker_count; i++) {
-        pthread_create(&srv->workers[i], NULL, worker_main, srv);
+        pthread_create(&srv->workers[i], nullptr, worker_main, srv);
     }
     return srv;
 }
@@ -341,7 +341,7 @@ bool http_server_run(http_server_t *srv) {
     char rbuf[8192];
 
     while (!atomic_load(&srv->stopping)) {
-        int n = kevent(srv->kq, NULL, 0, events, 64, NULL);
+        int n = kevent(srv->kq, nullptr, 0, events, 64, nullptr);
         if (n < 0) {
             if (errno == EINTR) continue;
             log_error("net", "kevent wait error: %s", strerror(errno));
@@ -354,7 +354,7 @@ bool http_server_run(http_server_t *srv) {
             }
             if ((int)ev->ident == srv->listen_fd) {
                 for (;;) {
-                    int cfd = accept(srv->listen_fd, NULL, NULL);
+                    int cfd = accept(srv->listen_fd, nullptr, nullptr);
                     if (cfd < 0) {
                         if (errno == EAGAIN || errno == EWOULDBLOCK) break;
                         break;
@@ -371,7 +371,7 @@ bool http_server_run(http_server_t *srv) {
                     }
                     struct kevent cev;
                     EV_SET(&cev, cfd, EVFILT_READ, EV_ADD | EV_ENABLE, 0, 0, c);
-                    if (kevent(srv->kq, &cev, 1, NULL, 0, NULL) < 0) {
+                    if (kevent(srv->kq, &cev, 1, nullptr, 0, nullptr) < 0) {
                         conn_free_keep_req(c, true);
                     }
                 }
@@ -401,8 +401,8 @@ bool http_server_run(http_server_t *srv) {
 
                 if (c->message_complete) {
                     struct kevent del;
-                    EV_SET(&del, c->fd, EVFILT_READ, EV_DELETE, 0, 0, NULL);
-                    kevent(srv->kq, &del, 1, NULL, 0, NULL);
+                    EV_SET(&del, c->fd, EVFILT_READ, EV_DELETE, 0, 0, nullptr);
+                    kevent(srv->kq, &del, 1, nullptr, 0, nullptr);
 
                     http_req_t *req = c->req;
                     if (c->body_buf.len > 0) {
@@ -416,8 +416,8 @@ bool http_server_run(http_server_t *srv) {
                     enqueue_request(srv, req);
                 } else if (c->too_large || c->parse_error || drop) {
                     struct kevent del;
-                    EV_SET(&del, c->fd, EVFILT_READ, EV_DELETE, 0, 0, NULL);
-                    kevent(srv->kq, &del, 1, NULL, 0, NULL);
+                    EV_SET(&del, c->fd, EVFILT_READ, EV_DELETE, 0, 0, nullptr);
+                    kevent(srv->kq, &del, 1, nullptr, 0, nullptr);
 
                     if (c->too_large) {
                         const char *r413 = "HTTP/1.1 413 Payload Too Large\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
@@ -438,8 +438,8 @@ void http_server_stop(http_server_t *srv) {
     if (!srv) return;
     atomic_store(&srv->stopping, true);
     struct kevent wake;
-    EV_SET(&wake, WAKE_IDENT, EVFILT_USER, 0, NOTE_TRIGGER, 0, NULL);
-    kevent(srv->kq, &wake, 1, NULL, 0, NULL);
+    EV_SET(&wake, WAKE_IDENT, EVFILT_USER, 0, NOTE_TRIGGER, 0, nullptr);
+    kevent(srv->kq, &wake, 1, nullptr, 0, nullptr);
     pthread_mutex_lock(&srv->queue_mu);
     pthread_cond_broadcast(&srv->queue_cv);
     pthread_mutex_unlock(&srv->queue_mu);
@@ -449,7 +449,7 @@ void http_server_destroy(http_server_t *srv) {
     if (!srv) return;
     http_server_stop(srv);
     for (uint32_t i = 0; i < srv->worker_count; i++) {
-        pthread_join(srv->workers[i], NULL);
+        pthread_join(srv->workers[i], nullptr);
     }
     free(srv->workers);
 

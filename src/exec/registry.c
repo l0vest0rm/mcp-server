@@ -7,17 +7,17 @@
 #include <string.h>
 
 static char *xstrdup(const char *s) {
-    if (!s) return NULL;
+    if (!s) return nullptr;
     size_t n = strlen(s);
     char *p = malloc(n + 1);
-    if (!p) return NULL;
+    if (!p) return nullptr;
     memcpy(p, s, n + 1);
     return p;
 }
 
 tool_snapshot_t *tool_snapshot_new(void) {
     tool_snapshot_t *snap = calloc(1, sizeof(tool_snapshot_t));
-    if (!snap) return NULL;
+    if (!snap) return nullptr;
     atomic_init(&snap->refcount, 1);
     return snap;
 }
@@ -63,7 +63,7 @@ bool tool_snapshot_add(tool_snapshot_t *snap,
     if (!snap || !name || !input_schema_json) return false;
     /* Disallow reserved meta-tool names and duplicates */
     if (strcmp(name, "search_tools") == 0 || strcmp(name, "call_tool") == 0) return false;
-    if (tool_snapshot_find_by_name(snap, name) != NULL) return false;
+    if (tool_snapshot_find_by_name(snap, name) != nullptr) return false;
 
     if (snap->count == snap->cap) {
         size_t ncap = snap->cap ? snap->cap * 2 : 32;
@@ -79,10 +79,10 @@ bool tool_snapshot_add(tool_snapshot_t *snap,
     e->title = xstrdup(title ? title : name);
     e->description = xstrdup(description ? description : "");
     e->input_schema_json = xstrdup(input_schema_json);
-    e->output_schema_json = output_schema_json ? xstrdup(output_schema_json) : NULL;
+    e->output_schema_json = output_schema_json ? xstrdup(output_schema_json) : nullptr;
     e->kind = kind;
-    e->provider_id = provider_id ? xstrdup(provider_id) : NULL;
-    e->upstream_name = upstream_name ? xstrdup(upstream_name) : NULL;
+    e->provider_id = provider_id ? xstrdup(provider_id) : nullptr;
+    e->upstream_name = upstream_name ? xstrdup(upstream_name) : nullptr;
     e->fn = fn;
 
     if (keywords && keywords_count > 0) {
@@ -134,27 +134,27 @@ void tool_snapshot_finalize(tool_snapshot_t *snap) {
 }
 
 const tool_entry_t *tool_snapshot_find_by_name(const tool_snapshot_t *snap, const char *name) {
-    if (!snap || !name) return NULL;
+    if (!snap || !name) return nullptr;
     for (size_t i = 0; i < snap->count; i++) {
         if (strcmp(snap->entries[i].name, name) == 0) {
             return &snap->entries[i];
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 const tool_entry_t *tool_snapshot_find_by_ref(const tool_snapshot_t *snap, const char *tool_ref) {
-    if (!snap || !tool_ref) return NULL;
+    if (!snap || !tool_ref) return nullptr;
     for (size_t i = 0; i < snap->count; i++) {
         if (strcmp(snap->entries[i].tool_ref, tool_ref) == 0) {
             return &snap->entries[i];
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 void tool_registry_init(tool_registry_t *reg) {
-    pthread_mutex_init(&reg->mu, NULL);
+    pthread_mutex_init(&reg->mu, nullptr);
     reg->current = tool_snapshot_new();
     tool_snapshot_finalize(reg->current);
 }
@@ -162,7 +162,7 @@ void tool_registry_init(tool_registry_t *reg) {
 void tool_registry_destroy(tool_registry_t *reg) {
     pthread_mutex_lock(&reg->mu);
     tool_snapshot_release(reg->current);
-    reg->current = NULL;
+    reg->current = nullptr;
     pthread_mutex_unlock(&reg->mu);
     pthread_mutex_destroy(&reg->mu);
 }
@@ -186,13 +186,13 @@ tool_snapshot_t *tool_registry_get(tool_registry_t *reg) {
 }
 
 tool_exec_result_t tool_ok_json(arena_t *a, yyjson_mut_doc *structured_doc) {
-    tool_exec_result_t res = { .result_json = NULL, .is_error = false };
-    char *text_json = yyjson_mut_write(structured_doc, 0, NULL);
+    tool_exec_result_t res = { .result_json = nullptr, .is_error = false };
+    char *text_json = yyjson_mut_write(structured_doc, 0, nullptr);
     if (!text_json) {
         return tool_err_json(a, "serialization_failed", "failed to serialize tool result");
     }
 
-    yyjson_mut_doc *out = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *out = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(out);
     yyjson_mut_doc_set_root(out, root);
 
@@ -211,7 +211,7 @@ tool_exec_result_t tool_ok_json(arena_t *a, yyjson_mut_doc *structured_doc) {
     if (parsed) yyjson_doc_free(parsed);
     yyjson_mut_obj_add_bool(out, root, "isError", false);
 
-    char *final_json = yyjson_mut_write(out, 0, NULL);
+    char *final_json = yyjson_mut_write(out, 0, nullptr);
     res.result_json = arena_strdup(a, final_json ? final_json : "{\"content\":[],\"isError\":false}");
     free(final_json);
     free(text_json);
@@ -220,16 +220,16 @@ tool_exec_result_t tool_ok_json(arena_t *a, yyjson_mut_doc *structured_doc) {
 }
 
 tool_exec_result_t tool_err_json(arena_t *a, const char *code, const char *message) {
-    tool_exec_result_t res = { .result_json = NULL, .is_error = true };
-    yyjson_mut_doc *payload = yyjson_mut_doc_new(NULL);
+    tool_exec_result_t res = { .result_json = nullptr, .is_error = true };
+    yyjson_mut_doc *payload = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *proot = yyjson_mut_obj(payload);
     yyjson_mut_doc_set_root(payload, proot);
     yyjson_mut_obj_add_str(payload, proot, "error", code ? code : "tool_error");
     yyjson_mut_obj_add_str(payload, proot, "message", message ? message : "tool execution failed");
-    char *text_json = yyjson_mut_write(payload, 0, NULL);
+    char *text_json = yyjson_mut_write(payload, 0, nullptr);
     yyjson_mut_doc_free(payload);
 
-    yyjson_mut_doc *out = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *out = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(out);
     yyjson_mut_doc_set_root(out, root);
     yyjson_mut_val *content = yyjson_mut_arr(out);
@@ -240,7 +240,7 @@ tool_exec_result_t tool_err_json(arena_t *a, const char *code, const char *messa
     yyjson_mut_obj_add_val(out, root, "content", content);
     yyjson_mut_obj_add_bool(out, root, "isError", true);
 
-    char *final_json = yyjson_mut_write(out, 0, NULL);
+    char *final_json = yyjson_mut_write(out, 0, nullptr);
     res.result_json = arena_strdup(a, final_json ? final_json : "{\"content\":[],\"isError\":true}");
     free(final_json);
     free(text_json);

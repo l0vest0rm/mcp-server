@@ -17,23 +17,23 @@
 extern char **environ;
 
 const mcp_project_cfg_t *sandbox_find_project(const mcp_config_t *cfg, const char *project_id) {
-    if (!cfg || !project_id || !project_id[0]) return NULL;
+    if (!cfg || !project_id || !project_id[0]) return nullptr;
     for (size_t i = 0; i < cfg->projects_count; i++) {
         if (strcmp(cfg->projects[i].id, project_id) == 0) {
             return &cfg->projects[i];
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 const char *sandbox_find_executable(const mcp_config_t *cfg, const char *alias) {
-    if (!cfg || !alias || !alias[0]) return NULL;
+    if (!cfg || !alias || !alias[0]) return nullptr;
     for (size_t i = 0; i < cfg->exec_aliases_count; i++) {
         if (strcmp(cfg->exec_aliases[i].alias, alias) == 0) {
             return cfg->exec_aliases[i].path;
         }
     }
-    return NULL;
+    return nullptr;
 }
 
 static bool path_is_within(const char *root_real, const char *target_real) {
@@ -43,7 +43,7 @@ static bool path_is_within(const char *root_real, const char *target_real) {
 }
 
 static bool resolve_candidate(const char *candidate, bool allow_nonexistent, char out_real[PATH_MAX]) {
-    if (realpath(candidate, out_real) != NULL) {
+    if (realpath(candidate, out_real) != nullptr) {
         return true;
     }
     if (!allow_nonexistent) return false;
@@ -65,7 +65,7 @@ static bool resolve_candidate(const char *candidate, bool allow_nonexistent, cha
         *slash = '\0';
     }
     char parent_real[PATH_MAX];
-    if (realpath(copy, parent_real) == NULL) {
+    if (realpath(copy, parent_real) == nullptr) {
         return false;
     }
     if (strlen(parent_real) + 1 + strlen(base_part) >= PATH_MAX) return false;
@@ -112,7 +112,7 @@ bool sandbox_resolve_path(arena_t *a, const mcp_config_t *cfg,
             return false;
         }
         *out_abs = arena_strdup(a, target_real);
-        return *out_abs != NULL;
+        return *out_abs != nullptr;
     }
 
     /* No project_id: must be an absolute path inside workspaceRoots */
@@ -138,7 +138,7 @@ bool sandbox_resolve_path(arena_t *a, const mcp_config_t *cfg,
                 return false;
             }
             *out_abs = arena_strdup(a, target_real);
-            return *out_abs != NULL;
+            return *out_abs != nullptr;
         }
     }
     snprintf(errbuf, errcap, "path is outside all registered projects and workspaceRoots");
@@ -169,7 +169,7 @@ bool sandbox_run_capture(const char *exe, char *const argv[], const char *cwd,
     posix_spawn_file_actions_addclose(&fa, err_p[1]);
 
     pid_t pid = 0;
-    int rc = posix_spawn(&pid, exe, &fa, NULL, argv, environ);
+    int rc = posix_spawn(&pid, exe, &fa, nullptr, argv, environ);
     posix_spawn_file_actions_destroy(&fa);
     close(out_p[1]);
     close(err_p[1]);

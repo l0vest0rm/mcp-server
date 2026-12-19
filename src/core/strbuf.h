@@ -2,7 +2,6 @@
 #define MCP_CORE_STRBUF_H
 
 #include "core/arena.h"
-#include <stdbool.h>
 #include <stddef.h>
 
 typedef struct {

@@ -2,7 +2,6 @@
 #define MCP_NET_SERVER_H
 
 #include "net/http.h"
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 

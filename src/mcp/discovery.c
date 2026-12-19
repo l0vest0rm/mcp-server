@@ -19,7 +19,7 @@ static char *normalize_text(arena_t *a, const char *s) {
     if (!s) return arena_strdup(a, "");
     size_t n = strlen(s);
     char *out = arena_alloc(a, n + 1);
-    if (!out) return NULL;
+    if (!out) return nullptr;
     for (size_t i = 0; i < n; i++) {
         unsigned char c = (unsigned char)s[i];
         if (c == '_' || c == '-') out[i] = ' ';
@@ -102,7 +102,7 @@ static size_t decode_cursor_offset(const mcp_config_t *cfg, const char *cursor, 
 }
 
 static char *encode_cursor(arena_t *a, const mcp_config_t *cfg, const char *gen, size_t offset) {
-    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(doc);
     yyjson_mut_doc_set_root(doc, root);
     yyjson_mut_obj_add_str(doc, root, "gen", gen);
@@ -117,11 +117,11 @@ char *mcp_search_tools_json(arena_t *a,
                             const tool_snapshot_t *snap,
                             const oauth_principal_t *principal,
                             yyjson_val *args) {
-    const char *query = NULL;
+    const char *query = nullptr;
     const char *detail = "summary";
-    const char *cursor = NULL;
+    const char *cursor = nullptr;
     size_t limit = 3;
-    yyjson_val *names_arr = NULL;
+    yyjson_val *names_arr = nullptr;
 
     if (args && yyjson_is_obj(args)) {
         yyjson_val *qv = yyjson_obj_get(args, "query");
@@ -188,7 +188,7 @@ char *mcp_search_tools_json(arena_t *a,
     size_t end = offset + limit;
     if (end > rcount) end = rcount;
 
-    yyjson_mut_doc *out = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *out = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(out);
     yyjson_mut_doc_set_root(out, root);
     yyjson_mut_obj_add_str(out, root, "kind", "search");

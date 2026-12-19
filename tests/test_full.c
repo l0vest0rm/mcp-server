@@ -21,15 +21,14 @@
 #include <yyjson.h>
 
 /* Mock mcpHttp upstream server (simulates trade-research) */
-static void mock_provider_handler(http_req_t *req, http_resp_t *resp, void *ctx) {
-    (void)ctx;
+static void mock_provider_handler(http_req_t *req, http_resp_t *resp, [[maybe_unused]] void *ctx) {
     const char *auth = http_req_header(req, "authorization");
     if (!auth || strcmp(auth, "Bearer 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef") != 0) {
         http_resp_json(resp, &req->arena, 401, "{\"error\":\"bad_token\"}");
         return;
     }
     yyjson_doc *doc = yyjson_read(req->body, req->body_len, 0);
-    assert(doc != NULL);
+    assert(doc != nullptr);
     const char *method = yyjson_get_str(yyjson_obj_get(yyjson_doc_get_root(doc), "method"));
     if (strcmp(method, "tools/list") == 0) {
         http_resp_json(resp, &req->arena, 200,
@@ -68,7 +67,7 @@ static void full_router(http_req_t *req, http_resp_t *resp, void *vctx) {
 
 static void *srv_thread(void *arg) {
     http_server_run((http_server_t *)arg);
-    return NULL;
+    return nullptr;
 }
 
 typedef struct {
@@ -96,7 +95,7 @@ static void call_http(const char *method, const char *url, const char *body,
     curl_easy_setopt(c, CURLOPT_HEADERFUNCTION, wcb);
     curl_easy_setopt(c, CURLOPT_HEADERDATA, &out->headers);
 
-    struct curl_slist *h = NULL;
+    struct curl_slist *h = nullptr;
     h = curl_slist_append(h, "Content-Type: application/json");
     if (extra_headers) {
         for (int i = 0; extra_headers[i]; i++) h = curl_slist_append(h, extra_headers[i]);
@@ -117,7 +116,7 @@ int main(void) {
     curl_global_init(CURL_GLOBAL_DEFAULT);
 
     char tmpdir[] = "/tmp/mcpd-full-XXXXXX";
-    assert(mkdtemp(tmpdir) != NULL);
+    assert(mkdtemp(tmpdir) != nullptr);
 
     char proj_dir[256], tok_path[256], cfg_path[256], sec_path[256], db_path[256];
     snprintf(proj_dir, sizeof(proj_dir), "%s/proj", tmpdir);
@@ -134,11 +133,11 @@ int main(void) {
 
     /* Start mock mcpHttp provider */
     char err[256];
-    http_server_t *prov_srv = http_server_create("127.0.0.1", 0, 2, 1048576, mock_provider_handler, NULL, err, sizeof(err));
-    assert(prov_srv != NULL);
+    http_server_t *prov_srv = http_server_create("127.0.0.1", 0, 2, 1048576, mock_provider_handler, nullptr, err, sizeof(err));
+    assert(prov_srv != nullptr);
     uint16_t prov_port = http_server_bound_port(prov_srv);
     pthread_t prov_th;
-    assert(pthread_create(&prov_th, NULL, srv_thread, prov_srv) == 0);
+    assert(pthread_create(&prov_th, nullptr, srv_thread, prov_srv) == 0);
 
     f = fopen(cfg_path, "wb");
     fprintf(f,
@@ -199,15 +198,15 @@ int main(void) {
     };
     full_app_t app = { .cfg = &cfg, .kernel = &kernel };
     http_server_t *srv = http_server_create("127.0.0.1", 0, 4, 1048576, full_router, &app, err, sizeof(err));
-    assert(srv != NULL);
+    assert(srv != nullptr);
     uint16_t port = http_server_bound_port(srv);
     pthread_t th;
-    assert(pthread_create(&th, NULL, srv_thread, srv) == 0);
+    assert(pthread_create(&th, nullptr, srv_thread, srv) == 0);
 
     /* Sign a valid access token */
     arena_t a;
     arena_init(&a, 4096);
-    yyjson_mut_doc *tdoc = yyjson_mut_doc_new(NULL);
+    yyjson_mut_doc *tdoc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *troot = yyjson_mut_obj(tdoc);
     yyjson_mut_doc_set_root(tdoc, troot);
     yyjson_mut_obj_add_str(tdoc, troot, "kind", "access");
@@ -223,14 +222,14 @@ int main(void) {
     resp_t r;
 
     /* === TEST 1: Gemini Legacy 2025-11-25 + gemini-compact + SSE === */
-    const char *gemini_init_hdrs[] = { auth_hdr, "User-Agent: Google", "Accept: application/json, text/event-stream", NULL };
+    const char *gemini_init_hdrs[] = { auth_hdr, "User-Agent: Google", "Accept: application/json, text/event-stream", nullptr };
     call_http("POST", url,
         "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-11-25\",\"clientInfo\":{\"name\":\"gemini\"}}}",
         gemini_init_hdrs, &r);
     assert(r.status == 200);
-    assert(strstr(r.headers.data, "text/event-stream") != NULL);
+    assert(strstr(r.headers.data, "text/event-stream") != nullptr);
     const char *sid_hdr = strcasestr(r.headers.data, "Mcp-Session-Id: ");
-    assert(sid_hdr != NULL);
+    assert(sid_hdr != nullptr);
     char sid[64];
     sscanf(sid_hdr + 16, "%63[^\r\n]", sid);
     char sess_hdr[128];
@@ -238,17 +237,17 @@ int main(void) {
     sb_free(&r.body); sb_free(&r.headers);
 
     /* Gemini tools/list should return gemini-compact (arguments type: string) */
-    const char *gemini_hdrs[] = { auth_hdr, "User-Agent: Google", sess_hdr, NULL };
+    const char *gemini_hdrs[] = { auth_hdr, "User-Agent: Google", sess_hdr, nullptr };
     call_http("POST", url, "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}", gemini_hdrs, &r);
     assert(r.status == 200);
-    assert(strstr(r.body.data, "\"arguments\":{\"type\":\"string\"") != NULL);
+    assert(strstr(r.body.data, "\"arguments\":{\"type\":\"string\"") != nullptr);
     sb_free(&r.body); sb_free(&r.headers);
 
     /* Gemini search_tools with Chinese keyword */
     call_http("POST", url,
         "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"search_tools\",\"arguments\":{\"query\":\"项目列表\",\"detail\":\"schema\"}}}",
         gemini_hdrs, &r);
-    assert(r.status == 200 && strstr(r.body.data, "list_projects") != NULL);
+    assert(r.status == 200 && strstr(r.body.data, "list_projects") != nullptr);
     sb_free(&r.body); sb_free(&r.headers);
 
     /* Gemini call_tool with string arguments */
@@ -257,11 +256,11 @@ int main(void) {
         "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"call_tool\",\"arguments\":{\"tool_ref\":\"%s\",\"arguments\":\"{}\"}}}",
         ref_proj);
     call_http("POST", url, body_buf, gemini_hdrs, &r);
-    assert(r.status == 200 && strstr(r.body.data, "Demo Project") != NULL);
+    assert(r.status == 200 && strstr(r.body.data, "Demo Project") != nullptr);
     sb_free(&r.body); sb_free(&r.headers);
 
     /* Gemini DELETE /mcp closes session */
-    call_http("DELETE", url, NULL, gemini_hdrs, &r);
+    call_http("DELETE", url, nullptr, gemini_hdrs, &r);
     assert(r.status == 204);
     sb_free(&r.body); sb_free(&r.headers);
     printf("[PASS] Gemini Legacy 2025-11-25 + gemini-compact + SSE\n");
@@ -269,31 +268,31 @@ int main(void) {
     /* === TEST 2: ChatGPT Modern 2026-07-28 (stateless) + File/Process/Provider tools === */
     const char *mod_disc_hdrs[] = {
         auth_hdr, "User-Agent: openai-mcp/1.0.0",
-        "MCP-Protocol-Version: 2026-07-28", "Mcp-Method: server/discover", NULL
+        "MCP-Protocol-Version: 2026-07-28", "Mcp-Method: server/discover", nullptr
     };
     call_http("POST", url,
         "{\"jsonrpc\":\"2.0\",\"id\":10,\"method\":\"server/discover\",\"params\":{\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}}}}",
         mod_disc_hdrs, &r);
-    assert(r.status == 200 && strstr(r.body.data, "\"resultType\":\"complete\"") != NULL);
+    assert(r.status == 200 && strstr(r.body.data, "\"resultType\":\"complete\"") != nullptr);
     sb_free(&r.body); sb_free(&r.headers);
 
     /* Modern DELETE must return 405 */
-    call_http("DELETE", url, NULL, mod_disc_hdrs, &r);
+    call_http("DELETE", url, nullptr, mod_disc_hdrs, &r);
     assert(r.status == 405);
     sb_free(&r.body); sb_free(&r.headers);
 
     /* Modern call_tool -> write_file */
     const char *mod_call_hdrs[] = {
         auth_hdr, "User-Agent: openai-mcp/1.0.0",
-        "MCP-Protocol-Version: 2026-07-28", "Mcp-Method: tools/call", "Mcp-Name: call_tool", NULL
+        "MCP-Protocol-Version: 2026-07-28", "Mcp-Method: tools/call", "Mcp-Name: call_tool", nullptr
     };
     snprintf(body_buf, sizeof(body_buf),
         "{\"jsonrpc\":\"2.0\",\"id\":11,\"method\":\"tools/call\",\"params\":{"
         "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},"
-        "\"name\":\"call_tool\",\"arguments\":{\"tool_ref\":\"%s\",\"arguments\":{\"project_id\":\"demo\",\"path\":\"hello.txt\",\"content\":\"hello c17 world\\n\"}}}}",
+        "\"name\":\"call_tool\",\"arguments\":{\"tool_ref\":\"%s\",\"arguments\":{\"project_id\":\"demo\",\"path\":\"hello.txt\",\"content\":\"hello c23 world\\n\"}}}}",
         ref_write);
     call_http("POST", url, body_buf, mod_call_hdrs, &r);
-    assert(r.status == 200 && strstr(r.body.data, "hello.txt") != NULL);
+    assert(r.status == 200 && strstr(r.body.data, "hello.txt") != nullptr);
     sb_free(&r.body); sb_free(&r.headers);
 
     /* Path traversal escape to existing file outside root must be denied */
@@ -303,17 +302,17 @@ int main(void) {
         "\"name\":\"call_tool\",\"arguments\":{\"tool_ref\":\"%s\",\"arguments\":{\"project_id\":\"demo\",\"path\":\"/etc/hosts\"}}}}",
         ref_read);
     call_http("POST", url, body_buf, mod_call_hdrs, &r);
-    assert(r.status == 200 && strstr(r.body.data, "escapes project root") != NULL);
+    assert(r.status == 200 && strstr(r.body.data, "escapes project root") != nullptr);
     sb_free(&r.body); sb_free(&r.headers);
 
     /* Search text + run_process + mcpHttp provider call */
     snprintf(body_buf, sizeof(body_buf),
         "{\"jsonrpc\":\"2.0\",\"id\":13,\"method\":\"tools/call\",\"params\":{"
         "\"_meta\":{\"io.modelcontextprotocol/protocolVersion\":\"2026-07-28\",\"io.modelcontextprotocol/clientCapabilities\":{}},"
-        "\"name\":\"call_tool\",\"arguments\":{\"tool_ref\":\"%s\",\"arguments\":{\"project_id\":\"demo\",\"query\":\"c17\"}}}}",
+        "\"name\":\"call_tool\",\"arguments\":{\"tool_ref\":\"%s\",\"arguments\":{\"project_id\":\"demo\",\"query\":\"c23\"}}}}",
         ref_search);
     call_http("POST", url, body_buf, mod_call_hdrs, &r);
-    assert(r.status == 200 && strstr(r.body.data, "hello c17 world") != NULL);
+    assert(r.status == 200 && strstr(r.body.data, "hello c23 world") != nullptr);
     sb_free(&r.body); sb_free(&r.headers);
 
     snprintf(body_buf, sizeof(body_buf),
@@ -322,7 +321,7 @@ int main(void) {
         "\"name\":\"call_tool\",\"arguments\":{\"tool_ref\":\"%s\",\"arguments\":{\"project_id\":\"demo\",\"executable\":\"echo\",\"args\":[\"ok-from-job\"],\"wait_ms\":5000}}}}",
         ref_run);
     call_http("POST", url, body_buf, mod_call_hdrs, &r);
-    assert(r.status == 200 && strstr(r.body.data, "ok-from-job") != NULL);
+    assert(r.status == 200 && strstr(r.body.data, "ok-from-job") != nullptr);
     sb_free(&r.body); sb_free(&r.headers);
 
     snprintf(body_buf, sizeof(body_buf),
@@ -331,17 +330,17 @@ int main(void) {
         "\"name\":\"call_tool\",\"arguments\":{\"tool_ref\":\"%s\",\"arguments\":{\"query\":\"AAPL\"}}}}",
         ref_trade);
     call_http("POST", url, body_buf, mod_call_hdrs, &r);
-    assert(r.status == 200 && strstr(r.body.data, "Apple Inc.") != NULL);
+    assert(r.status == 200 && strstr(r.body.data, "Apple Inc.") != nullptr);
     sb_free(&r.body); sb_free(&r.headers);
     printf("[PASS] ChatGPT Modern 2026-07-28 + Builtin Tools + Sandbox + mcpHttp Provider\n");
 
     arena_destroy(&a);
     http_server_stop(srv);
-    pthread_join(th, NULL);
+    pthread_join(th, nullptr);
     http_server_destroy(srv);
 
     http_server_stop(prov_srv);
-    pthread_join(prov_th, NULL);
+    pthread_join(prov_th, nullptr);
     http_server_destroy(prov_srv);
 
     provider_manager_destroy(pm);

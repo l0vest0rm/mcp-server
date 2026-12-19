@@ -3,11 +3,10 @@
 
 #include "core/arena.h"
 #include "core/strbuf.h"
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
-#define HTTP_MAX_HEADERS 64
+static constexpr size_t HTTP_MAX_HEADERS = 64;
 
 typedef struct {
     const char *name;

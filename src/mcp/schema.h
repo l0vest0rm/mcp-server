@@ -1,7 +1,6 @@
 #ifndef MCP_SCHEMA_H
 #define MCP_SCHEMA_H
 
-#include <stdbool.h>
 #include <stddef.h>
 #include <yyjson.h>
 

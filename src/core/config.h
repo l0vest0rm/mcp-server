@@ -1,7 +1,6 @@
 #ifndef MCP_CORE_CONFIG_H
 #define MCP_CORE_CONFIG_H
 
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <yyjson.h>

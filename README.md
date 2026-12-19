@@ -1,6 +1,6 @@
 # mcp-server (`mcpd`)
 
-纯 C17 单机版 macOS MCP Server，通过 **Tailscale + VPS 极简 Nginx 反代** 为 ChatGPT 网页版、Codex 和 Gemini 网页版提供统一 MCP 服务。
+纯 C23 单机版 macOS MCP Server，通过 **Tailscale + VPS 极简 Nginx 反代** 为 ChatGPT 网页版、Codex 和 Gemini 网页版提供统一 MCP 服务。
 
 - 架构设计：[docs/architecture.md](docs/architecture.md)
 - Tailscale + VPS Nginx 部署与切流指南：[docs/deployment.md](docs/deployment.md)
