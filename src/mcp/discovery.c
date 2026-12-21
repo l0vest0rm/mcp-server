@@ -5,6 +5,7 @@
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 
 bool principal_allows_tool(const oauth_principal_t *p, const char *tool_name) {
     if (!p || !p->scoped) return true;
@@ -12,6 +13,70 @@ bool principal_allows_tool(const oauth_principal_t *p, const char *tool_name) {
         if (strcmp(p->allowed_tools[i], tool_name) == 0) return true;
     }
     return false;
+}
+
+bool principal_can_access_tool(const mcp_config_t *cfg, const oauth_principal_t *p, const tool_entry_t *e) {
+    if (!e) return false;
+    mcp_plane_t plane = p ? p->plane : MCP_PLANE_PUBLIC;
+    bool local_inc_pub = cfg ? cfg->local_listener.include_public_tools : true;
+    if (!tool_visible_on_plane(e, plane, local_inc_pub)) return false;
+    return principal_allows_tool(p, e->name);
+}
+
+typedef struct {
+    const char *id;
+    const char *summary;
+    size_t count;
+} toolkit_bucket_t;
+
+char *mcp_build_l0_toolkit_index(arena_t *a,
+                                 const mcp_config_t *cfg,
+                                 const tool_snapshot_t *snap,
+                                 const oauth_principal_t *principal) {
+    if (!snap || snap->count == 0) return arena_strdup(a, "");
+    toolkit_bucket_t buckets[64];
+    size_t bcount = 0;
+
+    for (size_t i = 0; i < snap->count; i++) {
+        const tool_entry_t *e = &snap->entries[i];
+        if (!principal_can_access_tool(cfg, principal, e)) continue;
+        const char *tk = e->provider_id ? e->provider_id : "builtin";
+        size_t found = bcount;
+        for (size_t b = 0; b < bcount; b++) {
+            if (strcmp(buckets[b].id, tk) == 0) {
+                found = b;
+                break;
+            }
+        }
+        if (found == bcount) {
+            if (bcount >= 64) continue;
+            buckets[bcount].id = tk;
+            buckets[bcount].summary = e->toolkit_summary;
+            buckets[bcount].count = 1;
+            bcount++;
+        } else {
+            buckets[found].count++;
+            if (!buckets[found].summary && e->toolkit_summary) {
+                buckets[found].summary = e->toolkit_summary;
+            }
+        }
+    }
+
+    if (bcount == 0) return arena_strdup(a, "");
+
+    strbuf_t sb;
+    sb_init(&sb);
+    sb_append_str(&sb, "Available toolkits (use search_tools with toolkit/query, then detail=\"schema\" before call_tool):");
+    for (size_t b = 0; b < bcount; b++) {
+        if (buckets[b].summary && buckets[b].summary[0]) {
+            sb_appendf(&sb, "\n- %s: %s (%zu tools)", buckets[b].id, buckets[b].summary, buckets[b].count);
+        } else {
+            sb_appendf(&sb, "\n- %s (%zu tools)", buckets[b].id, buckets[b].count);
+        }
+    }
+    char *out = arena_strdup(a, sb.data ? sb.data : "");
+    sb_free(&sb);
+    return out;
 }
 
 /* Normalize ASCII lowercase and map '_' and '-' to ' ' for lexical matching */
@@ -118,6 +183,7 @@ char *mcp_search_tools_json(arena_t *a,
                             const oauth_principal_t *principal,
                             yyjson_val *args) {
     const char *query = nullptr;
+    const char *toolkit = nullptr;
     const char *detail = "summary";
     const char *cursor = nullptr;
     size_t limit = 3;
@@ -126,6 +192,8 @@ char *mcp_search_tools_json(arena_t *a,
     if (args && yyjson_is_obj(args)) {
         yyjson_val *qv = yyjson_obj_get(args, "query");
         if (qv && yyjson_is_str(qv)) query = yyjson_get_str(qv);
+        yyjson_val *tkv = yyjson_obj_get(args, "toolkit");
+        if (tkv && yyjson_is_str(tkv) && yyjson_get_str(tkv)[0]) toolkit = yyjson_get_str(tkv);
         yyjson_val *dv = yyjson_obj_get(args, "detail");
         if (dv && yyjson_is_str(dv)) detail = yyjson_get_str(dv);
         yyjson_val *cv = yyjson_obj_get(args, "cursor");
@@ -150,7 +218,9 @@ char *mcp_search_tools_json(arena_t *a,
         yyjson_arr_foreach(names_arr, i, m, nv) {
             if (!yyjson_is_str(nv)) continue;
             const tool_entry_t *e = tool_snapshot_find_by_name(snap, yyjson_get_str(nv));
-            if (e && principal_allows_tool(principal, e->name)) {
+            if (e && principal_can_access_tool(cfg, principal, e)) {
+                const char *etk = e->provider_id ? e->provider_id : "builtin";
+                if (toolkit && strcasecmp(etk, toolkit) != 0) continue;
                 ranked[rcount].entry = e;
                 ranked[rcount].score = 1000;
                 rcount++;
@@ -170,7 +240,9 @@ char *mcp_search_tools_json(arena_t *a,
         }
         for (size_t i = 0; i < snap->count; i++) {
             const tool_entry_t *e = &snap->entries[i];
-            if (!principal_allows_tool(principal, e->name)) continue;
+            if (!principal_can_access_tool(cfg, principal, e)) continue;
+            const char *etk = e->provider_id ? e->provider_id : "builtin";
+            if (toolkit && strcasecmp(etk, toolkit) != 0) continue;
             int sc = score_tool(a, e, norm_q, terms, tcount);
             if (sc > 0) {
                 ranked[rcount].entry = e;
@@ -183,7 +255,11 @@ char *mcp_search_tools_json(arena_t *a,
         }
     }
 
-    size_t offset = decode_cursor_offset(cfg, cursor, snap->generation);
+    char plane_gen[65];
+    tool_snapshot_stats_for_plane(snap, principal ? principal->plane : MCP_PLANE_PUBLIC,
+                                  cfg ? cfg->local_listener.include_public_tools : true, plane_gen);
+
+    size_t offset = decode_cursor_offset(cfg, cursor, plane_gen);
     if (offset > rcount) offset = rcount;
     size_t end = offset + limit;
     if (end > rcount) end = rcount;
@@ -198,6 +274,7 @@ char *mcp_search_tools_json(arena_t *a,
         const tool_entry_t *e = ranked[i].entry;
         yyjson_mut_val *item = yyjson_mut_obj(out);
         yyjson_mut_obj_add_str(out, item, "name", e->name);
+        yyjson_mut_obj_add_str(out, item, "toolkit", e->provider_id ? e->provider_id : "builtin");
         yyjson_mut_obj_add_str(out, item, "tool_ref", e->tool_ref);
         yyjson_mut_obj_add_str(out, item, "title", e->title);
         yyjson_mut_obj_add_str(out, item, "description", e->description);
@@ -220,9 +297,9 @@ char *mcp_search_tools_json(arena_t *a,
         yyjson_mut_arr_append(arr, item);
     }
     yyjson_mut_obj_add_val(out, root, "tools", arr);
-    yyjson_mut_obj_add_str(out, root, "view_revision", snap->generation);
+    yyjson_mut_obj_add_strcpy(out, root, "view_revision", plane_gen);
     if (end < rcount) {
-        char *nc = encode_cursor(a, cfg, snap->generation, end);
+        char *nc = encode_cursor(a, cfg, plane_gen, end);
         yyjson_mut_obj_add_str(out, root, "next_cursor", nc);
     } else {
         yyjson_mut_obj_add_null(out, root, "next_cursor");

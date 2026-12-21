@@ -46,7 +46,9 @@ typedef struct {
     char *output_schema_json; /* optional */
     char tool_ref[72];        /* "tr_v1_" + 64 hex + NUL */
     tool_kind_t kind;
+    tool_visibility_t visibility;
     char *provider_id;        /* NULL for builtin */
+    char *toolkit_summary;    /* optional 1-line toolkit summary for L0 index */
     char *upstream_name;      /* NULL for builtin */
     builtin_tool_fn fn;       /* non-NULL for builtin */
 } tool_entry_t;
@@ -80,7 +82,25 @@ bool tool_snapshot_add(tool_snapshot_t *snap,
                        const char *provider_id,
                        const char *upstream_name,
                        builtin_tool_fn fn);
+bool tool_snapshot_add_ex(tool_snapshot_t *snap,
+                          const char *name,
+                          const char *title,
+                          const char *description,
+                          const char *const *keywords,
+                          size_t keywords_count,
+                          const char *input_schema_json,
+                          const char *output_schema_json,
+                          tool_kind_t kind,
+                          tool_visibility_t visibility,
+                          const char *provider_id,
+                          const char *toolkit_summary,
+                          const char *upstream_name,
+                          builtin_tool_fn fn);
 void tool_snapshot_finalize(tool_snapshot_t *snap);
+
+bool tool_visible_on_plane(const tool_entry_t *entry, mcp_plane_t plane, bool local_include_public);
+size_t tool_snapshot_stats_for_plane(const tool_snapshot_t *snap, mcp_plane_t plane,
+                                     bool local_include_public, char out_gen[65]);
 
 const tool_entry_t *tool_snapshot_find_by_name(const tool_snapshot_t *snap, const char *name);
 const tool_entry_t *tool_snapshot_find_by_ref(const tool_snapshot_t *snap, const char *tool_ref);

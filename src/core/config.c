@@ -143,10 +143,57 @@ bool config_load(const char *config_path, const char *secrets_path, mcp_config_t
     out->state_db = dup_str(get_str_or(root, "stateDb", "runtime/mcp.sqlite3"));
     out->oauth_owner_code = dup_str(get_str_or(root, "oauthOwnerCode", ""));
     out->oauth_signing_secret = dup_str(get_str_or(root, "oauthSigningSecret", ""));
+    out->local_bearer_token = dup_str(get_str_or(root, "localBearerToken", ""));
     if (!out->oauth_owner_code[0] || !out->oauth_signing_secret[0]) {
         snprintf(errbuf, errcap, "oauthOwnerCode and oauthSigningSecret must be non-empty");
         config_free(out);
         return false;
+    }
+
+    const char *bvis = get_str_or(root, "builtinsVisibility", "all");
+    out->builtins_visibility = TOOL_VIS_ALL;
+    if (!config_parse_visibility(bvis, &out->builtins_visibility)) {
+        snprintf(errbuf, errcap, "invalid builtinsVisibility '%s' (expected local|public|all)", bvis);
+        config_free(out);
+        return false;
+    }
+
+    yyjson_mut_val *ll = yyjson_mut_obj_get(root, "localListener");
+    if (ll && yyjson_mut_is_obj(ll)) {
+        out->local_listener.enabled = get_bool_or(ll, "enabled", false);
+        out->local_listener.listen_host = dup_str(get_str_or(ll, "listenHost", "127.0.0.1"));
+        out->local_listener.listen_port = (uint16_t)get_u64_or(ll, "listenPort", 8791);
+        out->local_listener.auth_mode = dup_str(get_str_or(ll, "authMode", "static_token"));
+        out->local_listener.default_profile = dup_str(get_str_or(ll, "defaultProfile", "compact"));
+        out->local_listener.include_public_tools = get_bool_or(ll, "includePublicTools", true);
+    } else {
+        out->local_listener.enabled = false;
+        out->local_listener.listen_host = dup_str("127.0.0.1");
+        out->local_listener.listen_port = 8791;
+        out->local_listener.auth_mode = dup_str("static_token");
+        out->local_listener.default_profile = dup_str("compact");
+        out->local_listener.include_public_tools = true;
+    }
+
+    if (out->local_listener.enabled) {
+        if (strcmp(out->local_listener.listen_host, "127.0.0.1") != 0) {
+            snprintf(errbuf, errcap, "localListener.listenHost must be '127.0.0.1' (got '%s')",
+                     out->local_listener.listen_host);
+            config_free(out);
+            return false;
+        }
+        if (strcmp(out->local_listener.auth_mode, "static_token") == 0) {
+            if (!out->local_bearer_token[0]) {
+                snprintf(errbuf, errcap, "localBearerToken must be non-empty when localListener.authMode is 'static_token'");
+                config_free(out);
+                return false;
+            }
+        } else if (strcmp(out->local_listener.auth_mode, "none") != 0) {
+            snprintf(errbuf, errcap, "invalid localListener.authMode '%s' (expected static_token|none)",
+                     out->local_listener.auth_mode);
+            config_free(out);
+            return false;
+        }
     }
 
     out->access_token_ttl_seconds = get_u64_or(root, "accessTokenTtlSeconds", 2592000);
@@ -256,7 +303,11 @@ void config_free(mcp_config_t *cfg) {
     free(cfg->state_db);
     free(cfg->oauth_owner_code);
     free(cfg->oauth_signing_secret);
+    free(cfg->local_bearer_token);
     free(cfg->default_profile);
+    free(cfg->local_listener.listen_host);
+    free(cfg->local_listener.auth_mode);
+    free(cfg->local_listener.default_profile);
     for (size_t i = 0; i < cfg->allowed_origins_count; i++) {
         free(cfg->allowed_origins[i]);
     }
@@ -288,5 +339,13 @@ bool config_origin_allowed(const mcp_config_t *cfg, const char *origin) {
     for (size_t i = 0; i < cfg->allowed_origins_count; i++) {
         if (strcmp(origin, cfg->allowed_origins[i]) == 0) return true;
     }
+    return false;
+}
+
+bool config_parse_visibility(const char *s, tool_visibility_t *out) {
+    if (!s || !s[0] || !out) return false;
+    if (strcmp(s, "local") == 0) { *out = TOOL_VIS_LOCAL; return true; }
+    if (strcmp(s, "public") == 0) { *out = TOOL_VIS_PUBLIC; return true; }
+    if (strcmp(s, "all") == 0) { *out = TOOL_VIS_ALL; return true; }
     return false;
 }

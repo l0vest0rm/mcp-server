@@ -9,6 +9,7 @@
 
 typedef struct {
     const char *client_id;
+    mcp_plane_t plane;
     bool scoped;
     const char **allowed_tools;
     size_t allowed_tools_count;
@@ -18,8 +19,11 @@ typedef struct {
 char *oauth_sign_token(arena_t *a, const mcp_config_t *cfg, yyjson_mut_doc *claims_doc, uint64_t ttl_sec);
 yyjson_doc *oauth_verify_token(const mcp_config_t *cfg, const char *token_str);
 
-/* Verify Bearer token on /mcp requests */
+/* Verify Bearer token on public /mcp requests */
 bool oauth_verify_bearer(const mcp_config_t *cfg, http_req_t *req, oauth_principal_t *out);
+
+/* Verify local plane authentication (loopback static token or trusted none) */
+bool oauth_verify_local(const mcp_config_t *cfg, http_req_t *req, oauth_principal_t *out);
 
 /* HTTP route handlers */
 void oauth_handle_protected_resource(const mcp_config_t *cfg, http_req_t *req, http_resp_t *resp);

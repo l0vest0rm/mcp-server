@@ -33,7 +33,10 @@ EOF
     if pgrep -f "${BIN} serve" >/dev/null 2>&1; then
       pid="$(pgrep -f "${BIN} serve" | head -n 1)"
       echo "mcpd: running (pid=${pid})"
-      curl -fsS http://127.0.0.1:8790/healthz 2>/dev/null && echo "" || echo "healthz: unreachable"
+      echo -n "public (8790): "
+      curl -fsS http://127.0.0.1:8790/healthz 2>/dev/null && echo "" || echo "unreachable"
+      echo -n "local  (8791): "
+      curl -fsS http://127.0.0.1:8791/healthz 2>/dev/null && echo "" || echo "disabled/unreachable"
     else
       echo "mcpd: stopped"
     fi

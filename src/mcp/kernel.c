@@ -119,7 +119,7 @@ static void send_rpc_result(http_req_t *req, http_resp_t *resp, yyjson_val *id,
     free(out_json);
 }
 
-static yyjson_mut_doc *build_compact_tools_list(exposure_profile_t prof) {
+static yyjson_mut_doc *build_compact_tools_list(arena_t *a, exposure_profile_t prof, const char *l0_index) {
     bool gemini = (prof == PROF_GEMINI_COMPACT);
     const char *call_schema = gemini
         ? "{\"type\":\"object\",\"required\":[\"tool_ref\",\"arguments\"],\"additionalProperties\":false,"
@@ -132,6 +132,7 @@ static yyjson_mut_doc *build_compact_tools_list(exposure_profile_t prof) {
     const char *search_schema =
         "{\"type\":\"object\",\"additionalProperties\":false,\"properties\":{"
         "\"query\":{\"type\":\"string\",\"maxLength\":2048,\"description\":\"Short tool-purpose keywords (English or Chinese).\"},"
+        "\"toolkit\":{\"type\":\"string\",\"maxLength\":128,\"description\":\"Filter tools by toolkit/provider id (e.g. builtin, cea, computer_use).\"},"
         "\"names\":{\"type\":\"array\",\"items\":{\"type\":\"string\",\"maxLength\":128},\"maxItems\":20},"
         "\"limit\":{\"type\":\"integer\",\"minimum\":1,\"maximum\":20,\"default\":3},"
         "\"detail\":{\"type\":\"string\",\"enum\":[\"summary\",\"schema\"]},"
@@ -159,10 +160,15 @@ static yyjson_mut_doc *build_compact_tools_list(exposure_profile_t prof) {
     yyjson_mut_arr_append(tools, ct);
 
     /* search_tools */
+    const char *st_desc =
+        "Discover authorized tools by toolkit, intent keywords, or exact names. "
+        "Use detail=\"summary\" to browse, then detail=\"schema\" to get inputSchema and tool_ref for call_tool.";
+    if (l0_index && l0_index[0]) {
+        st_desc = arena_sprintf(a, "%s\n\n%s", st_desc, l0_index);
+    }
     yyjson_mut_val *st = yyjson_mut_obj(doc);
     yyjson_mut_obj_add_str(doc, st, "name", "search_tools");
-    yyjson_mut_obj_add_str(doc, st, "description",
-        "Discover authorized tools by short intent keywords or exact names. Use detail=schema to get inputSchema and tool_ref for call_tool.");
+    yyjson_mut_obj_add_strcpy(doc, st, "description", st_desc);
     yyjson_doc *ss = yyjson_read(search_schema, strlen(search_schema), 0);
     yyjson_mut_obj_add_val(doc, st, "inputSchema", yyjson_val_mut_copy(doc, yyjson_doc_get_root(ss)));
     yyjson_doc_free(ss);
@@ -178,7 +184,7 @@ static yyjson_mut_doc *build_compact_tools_list(exposure_profile_t prof) {
     return doc;
 }
 
-static yyjson_mut_doc *build_native_tools_list(const tool_snapshot_t *snap, const oauth_principal_t *principal) {
+static yyjson_mut_doc *build_native_tools_list(const mcp_config_t *cfg, const tool_snapshot_t *snap, const oauth_principal_t *principal) {
     yyjson_mut_doc *doc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *root = yyjson_mut_obj(doc);
     yyjson_mut_doc_set_root(doc, root);
@@ -186,7 +192,7 @@ static yyjson_mut_doc *build_native_tools_list(const tool_snapshot_t *snap, cons
 
     for (size_t i = 0; i < snap->count; i++) {
         const tool_entry_t *e = &snap->entries[i];
-        if (!principal_allows_tool(principal, e->name)) continue;
+        if (!principal_can_access_tool(cfg, principal, e)) continue;
         yyjson_mut_val *t = yyjson_mut_obj(doc);
         yyjson_mut_obj_add_str(doc, t, "name", e->name);
         yyjson_mut_obj_add_str(doc, t, "title", e->title);
@@ -238,7 +244,7 @@ static yyjson_mut_doc *wrap_compact_error(const char *code, const char *message,
 static yyjson_mut_doc *execute_target_tool(mcp_kernel_t *k, const oauth_principal_t *principal,
                                            http_req_t *req, const tool_entry_t *entry,
                                            yyjson_val *args, bool compact_wrap) {
-    if (!principal_allows_tool(principal, entry->name)) {
+    if (!principal_can_access_tool(k->cfg, principal, entry)) {
         return compact_wrap
             ? wrap_compact_error("tool_not_authorized", "client is not authorized for this tool", "not_started")
             : nullptr;
@@ -329,7 +335,9 @@ static yyjson_mut_doc *execute_target_tool(mcp_kernel_t *k, const oauth_principa
     return out;
 }
 
-static exposure_profile_t choose_initial_profile(const mcp_config_t *cfg, http_req_t *req, yyjson_val *params) {
+static exposure_profile_t choose_initial_profile(const mcp_config_t *cfg,
+                                                 const oauth_principal_t *principal,
+                                                 http_req_t *req, yyjson_val *params) {
     kv_list_t q;
     if (parse_urlencoded(&req->arena, req->query, strlen(req->query), true, &q)) {
         const char *exp = kv_get(&q, "exposure");
@@ -342,7 +350,10 @@ static exposure_profile_t choose_initial_profile(const mcp_config_t *cfg, http_r
         }
     }
     exposure_profile_t def = PROF_COMPACT;
-    parse_profile(cfg->default_profile, &def);
+    const char *def_str = (principal && principal->plane == MCP_PLANE_LOCAL && cfg->local_listener.default_profile)
+        ? cfg->local_listener.default_profile
+        : cfg->default_profile;
+    parse_profile(def_str, &def);
     if (!cfg->compact_enabled) def = PROF_NATIVE;
 
     const char *ua = http_req_header(req, "user-agent");
@@ -547,7 +558,7 @@ void mcp_handle_http(mcp_kernel_t *k, const oauth_principal_t *principal,
                 req_ver = yyjson_get_str(pv);
             }
         }
-        exposure_profile_t prof = choose_initial_profile(k->cfg, req, params);
+        exposure_profile_t prof = choose_initial_profile(k->cfg, principal, req, params);
         char sid[37];
         crypto_uuid_v4(sid);
         db_session_upsert(k->db, sid, principal->client_id, req_ver, profile_name(prof), now_unix_sec());
@@ -567,7 +578,17 @@ void mcp_handle_http(mcp_kernel_t *k, const oauth_principal_t *principal,
         yyjson_mut_obj_add_str(res, sinfo, "version", "0.1.0");
         yyjson_mut_obj_add_val(res, r, "serverInfo", sinfo);
 
-        log_info("mcp", "session_created protocol=%s profile=%s", req_ver, profile_name(prof));
+        if (prof == PROF_COMPACT || prof == PROF_GEMINI_COMPACT) {
+            tool_snapshot_t *isnap = tool_registry_get(k->registry);
+            char *l0 = mcp_build_l0_toolkit_index(&req->arena, k->cfg, isnap, principal);
+            tool_snapshot_release(isnap);
+            if (l0 && l0[0]) {
+                yyjson_mut_obj_add_strcpy(res, r, "instructions", l0);
+            }
+        }
+
+        log_info("mcp", "session_created plane=%s protocol=%s profile=%s",
+                 principal->plane == MCP_PLANE_LOCAL ? "local" : "public", req_ver, profile_name(prof));
         send_rpc_result(req, resp, id, res, false);
         yyjson_mut_doc_free(res);
         yyjson_doc_free(doc);
@@ -586,7 +607,7 @@ void mcp_handle_http(mcp_kernel_t *k, const oauth_principal_t *principal,
     /* Determine exposure profile for this request */
     exposure_profile_t prof = PROF_COMPACT;
     if (is_modern) {
-        prof = choose_initial_profile(k->cfg, req, params);
+        prof = choose_initial_profile(k->cfg, principal, req, params);
         if (prof == PROF_GEMINI_COMPACT) prof = PROF_COMPACT;
     } else {
         const char *sid = http_req_header(req, "mcp-session-id");
@@ -597,19 +618,24 @@ void mcp_handle_http(mcp_kernel_t *k, const oauth_principal_t *principal,
                 return;
             }
         } else {
-            prof = choose_initial_profile(k->cfg, req, params);
+            prof = choose_initial_profile(k->cfg, principal, req, params);
         }
     }
 
     tool_snapshot_t *snap = tool_registry_get(k->registry);
 
     if (strcmp(method, "tools/list") == 0) {
-        log_info("mcp", "tools/list era=%s profile=%s ua=%s",
+        log_info("mcp", "tools/list plane=%s era=%s profile=%s ua=%s",
+                 principal->plane == MCP_PLANE_LOCAL ? "local" : "public",
                  is_modern ? "modern" : "legacy", profile_name(prof),
                  http_req_header(req, "user-agent") ? http_req_header(req, "user-agent") : "");
-        yyjson_mut_doc *res = (prof == PROF_NATIVE)
-            ? build_native_tools_list(snap, principal)
-            : build_compact_tools_list(prof);
+        yyjson_mut_doc *res = nullptr;
+        if (prof == PROF_NATIVE) {
+            res = build_native_tools_list(k->cfg, snap, principal);
+        } else {
+            char *l0 = mcp_build_l0_toolkit_index(&req->arena, k->cfg, snap, principal);
+            res = build_compact_tools_list(&req->arena, prof, l0);
+        }
         send_rpc_result(req, resp, id, res, is_modern);
         yyjson_mut_doc_free(res);
         tool_snapshot_release(snap);
@@ -686,7 +712,7 @@ void mcp_handle_http(mcp_kernel_t *k, const oauth_principal_t *principal,
 
                 const tool_entry_t *entry = tool_snapshot_find_by_ref(snap, yyjson_get_str(ref_v));
                 yyjson_mut_doc *res = nullptr;
-                if (!entry) {
+                if (!entry || !tool_visible_on_plane(entry, principal->plane, k->cfg->local_listener.include_public_tools)) {
                     res = wrap_compact_error("stale_tool_ref", "tool_ref not found; re-run search_tools", "not_started");
                 } else {
                     res = execute_target_tool(k, principal, req, entry, inner_args, true);
@@ -706,7 +732,7 @@ void mcp_handle_http(mcp_kernel_t *k, const oauth_principal_t *principal,
 
         /* Native profile */
         const tool_entry_t *entry = tool_snapshot_find_by_name(snap, tname);
-        if (!entry) {
+        if (!entry || !tool_visible_on_plane(entry, principal->plane, k->cfg->local_listener.include_public_tools)) {
             send_rpc_error(req, resp, 400, id, -32602, "Unknown tool");
             tool_snapshot_release(snap);
             yyjson_doc_free(doc);

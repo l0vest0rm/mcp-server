@@ -41,6 +41,7 @@ void tool_snapshot_release(tool_snapshot_t *snap) {
             free(e->input_schema_json);
             free(e->output_schema_json);
             free(e->provider_id);
+            free(e->toolkit_summary);
             free(e->upstream_name);
         }
         free(snap->entries);
@@ -48,18 +49,20 @@ void tool_snapshot_release(tool_snapshot_t *snap) {
     }
 }
 
-bool tool_snapshot_add(tool_snapshot_t *snap,
-                       const char *name,
-                       const char *title,
-                       const char *description,
-                       const char *const *keywords,
-                       size_t keywords_count,
-                       const char *input_schema_json,
-                       const char *output_schema_json,
-                       tool_kind_t kind,
-                       const char *provider_id,
-                       const char *upstream_name,
-                       builtin_tool_fn fn) {
+bool tool_snapshot_add_ex(tool_snapshot_t *snap,
+                          const char *name,
+                          const char *title,
+                          const char *description,
+                          const char *const *keywords,
+                          size_t keywords_count,
+                          const char *input_schema_json,
+                          const char *output_schema_json,
+                          tool_kind_t kind,
+                          tool_visibility_t visibility,
+                          const char *provider_id,
+                          const char *toolkit_summary,
+                          const char *upstream_name,
+                          builtin_tool_fn fn) {
     if (!snap || !name || !input_schema_json) return false;
     /* Disallow reserved meta-tool names and duplicates */
     if (strcmp(name, "search_tools") == 0 || strcmp(name, "call_tool") == 0) return false;
@@ -81,7 +84,9 @@ bool tool_snapshot_add(tool_snapshot_t *snap,
     e->input_schema_json = xstrdup(input_schema_json);
     e->output_schema_json = output_schema_json ? xstrdup(output_schema_json) : nullptr;
     e->kind = kind;
+    e->visibility = visibility;
     e->provider_id = provider_id ? xstrdup(provider_id) : nullptr;
+    e->toolkit_summary = toolkit_summary ? xstrdup(toolkit_summary) : nullptr;
     e->upstream_name = upstream_name ? xstrdup(upstream_name) : nullptr;
     e->fn = fn;
 
@@ -113,6 +118,23 @@ bool tool_snapshot_add(tool_snapshot_t *snap,
     return true;
 }
 
+bool tool_snapshot_add(tool_snapshot_t *snap,
+                       const char *name,
+                       const char *title,
+                       const char *description,
+                       const char *const *keywords,
+                       size_t keywords_count,
+                       const char *input_schema_json,
+                       const char *output_schema_json,
+                       tool_kind_t kind,
+                       const char *provider_id,
+                       const char *upstream_name,
+                       builtin_tool_fn fn) {
+    return tool_snapshot_add_ex(snap, name, title, description, keywords, keywords_count,
+                                input_schema_json, output_schema_json, kind, TOOL_VIS_ALL,
+                                provider_id, nullptr, upstream_name, fn);
+}
+
 static int cmp_entry(const void *a, const void *b) {
     const tool_entry_t *ea = (const tool_entry_t *)a;
     const tool_entry_t *eb = (const tool_entry_t *)b;
@@ -131,6 +153,39 @@ void tool_snapshot_finalize(tool_snapshot_t *snap) {
     }
     crypto_sha256_hex(gen_in.data ? gen_in.data : "", gen_in.len, snap->generation);
     sb_free(&gen_in);
+}
+
+bool tool_visible_on_plane(const tool_entry_t *entry, mcp_plane_t plane, bool local_include_public) {
+    if (!entry) return false;
+    if (plane == MCP_PLANE_PUBLIC) {
+        return entry->visibility == TOOL_VIS_PUBLIC || entry->visibility == TOOL_VIS_ALL;
+    }
+    /* MCP_PLANE_LOCAL */
+    if (entry->visibility == TOOL_VIS_LOCAL || entry->visibility == TOOL_VIS_ALL) return true;
+    return local_include_public;
+}
+
+size_t tool_snapshot_stats_for_plane(const tool_snapshot_t *snap, mcp_plane_t plane,
+                                     bool local_include_public, char out_gen[65]) {
+    if (!snap) {
+        if (out_gen) crypto_sha256_hex("", 0, out_gen);
+        return 0;
+    }
+    strbuf_t gen_in;
+    if (out_gen) sb_init(&gen_in);
+    size_t count = 0;
+    for (size_t i = 0; i < snap->count; i++) {
+        if (!tool_visible_on_plane(&snap->entries[i], plane, local_include_public)) continue;
+        count++;
+        if (out_gen) {
+            sb_appendf(&gen_in, "%s:%s\n", snap->entries[i].name, snap->entries[i].tool_ref);
+        }
+    }
+    if (out_gen) {
+        crypto_sha256_hex(gen_in.data ? gen_in.data : "", gen_in.len, out_gen);
+        sb_free(&gen_in);
+    }
+    return count;
 }
 
 const tool_entry_t *tool_snapshot_find_by_name(const tool_snapshot_t *snap, const char *name) {

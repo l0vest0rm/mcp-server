@@ -143,9 +143,29 @@ bool oauth_verify_bearer(const mcp_config_t *cfg, http_req_t *req, oauth_princip
                                  &out->scoped, &out->allowed_tools, &out->allowed_tools_count);
     if (ok) {
         out->client_id = arena_strdup(&req->arena, yyjson_get_str(cid));
+        out->plane = MCP_PLANE_PUBLIC;
     }
     yyjson_doc_free(doc);
     return ok && out->client_id != nullptr;
+}
+
+bool oauth_verify_local(const mcp_config_t *cfg, http_req_t *req, oauth_principal_t *out) {
+    memset(out, 0, sizeof(*out));
+    out->plane = MCP_PLANE_LOCAL;
+    out->client_id = "local-agent";
+    out->scoped = false;
+
+    if (cfg->local_listener.auth_mode && strcmp(cfg->local_listener.auth_mode, "none") == 0) {
+        return true;
+    }
+    if (!cfg->local_bearer_token || !cfg->local_bearer_token[0]) {
+        return false;
+    }
+    const char *auth = http_req_header(req, "authorization");
+    if (!auth || strncmp(auth, "Bearer ", 7) != 0) {
+        return false;
+    }
+    return crypto_const_eq(auth + 7, cfg->local_bearer_token);
 }
 
 void oauth_handle_protected_resource(const mcp_config_t *cfg, http_req_t *req, http_resp_t *resp) {

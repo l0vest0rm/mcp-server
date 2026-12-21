@@ -857,104 +857,114 @@ static tool_exec_result_t fn_get_operation(tool_exec_ctx_t *ctx) {
     return r;
 }
 
-void builtins_register_all(tool_snapshot_t *snap, [[maybe_unused]] const mcp_config_t *cfg) {
+static void add_builtin(tool_snapshot_t *snap, const mcp_config_t *cfg,
+                        const char *name, const char *title, const char *desc,
+                        const char *const *kws, size_t kw_count,
+                        const char *schema, builtin_tool_fn fn) {
+    tool_visibility_t vis = cfg ? cfg->builtins_visibility : TOOL_VIS_ALL;
+    tool_snapshot_add_ex(snap, name, title, desc, kws, kw_count, schema, nullptr,
+                         TOOL_KIND_BUILTIN, vis, nullptr,
+                         "Local project files, Git, text search, and allowed process execution",
+                         nullptr, fn);
+}
+
+void builtins_register_all(tool_snapshot_t *snap, const mcp_config_t *cfg) {
     const char *kw_proj[] = {"projects", "workspace", "repositories", "项目列表", "工作区"};
-    tool_snapshot_add(snap, "list_projects", "List registered projects",
+    add_builtin(snap, cfg, "list_projects", "List registered projects",
         "List all registered local projects with IDs, paths, descriptions and write/exec permissions.",
-        kw_proj, 5, "{\"type\":\"object\",\"properties\":{}}", nullptr,
-        TOOL_KIND_BUILTIN, nullptr, nullptr, fn_list_projects);
+        kw_proj, 5, "{\"type\":\"object\",\"properties\":{}}", fn_list_projects);
 
     const char *kw_ov[] = {"git status", "branch", "project overview", "仓库状态", "项目概览"};
-    tool_snapshot_add(snap, "project_overview", "Project Git status overview",
+    add_builtin(snap, cfg, "project_overview", "Project Git status overview",
         "Inspect Git branch and working tree status for a registered project.",
         kw_ov, 5, "{\"type\":\"object\",\"required\":[\"project_id\"],\"properties\":{\"project_id\":{\"type\":\"string\"}}}",
-        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_project_overview);
+        fn_project_overview);
 
     const char *kw_git[] = {"git", "diff", "log", "commit", "branch", "版本控制"};
-    tool_snapshot_add(snap, "git", "Run native Git subcommand",
+    add_builtin(snap, cfg, "git", "Run native Git subcommand",
         "Run a Git subcommand with explicit argv array in a registered project (no shell).",
         kw_git, 6, "{\"type\":\"object\",\"required\":[\"project_id\",\"subcommand\"],\"properties\":{"
         "\"project_id\":{\"type\":\"string\"},\"subcommand\":{\"type\":\"string\"},"
         "\"args\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}}}",
-        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_git);
+        fn_git);
 
     const char *kw_ls[] = {"list files", "directory", "tree", "列出文件", "目录"};
-    tool_snapshot_add(snap, "list_files", "List files in a project",
+    add_builtin(snap, cfg, "list_files", "List files in a project",
         "List files and directories under a registered project or workspace root.",
         kw_ls, 5, "{\"type\":\"object\",\"properties\":{\"project_id\":{\"type\":\"string\"},"
         "\"path\":{\"type\":\"string\"},\"max_depth\":{\"type\":\"integer\"},\"max_entries\":{\"type\":\"integer\"}}}",
-        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_list_files);
+        fn_list_files);
 
     const char *kw_rd[] = {"read file", "view file", "cat", "读取文件", "查看代码"};
-    tool_snapshot_add(snap, "read_files", "Read files with SHA-256",
+    add_builtin(snap, cfg, "read_files", "Read files with SHA-256",
         "Read one or more files with optional line ranges and SHA-256 digests.",
         kw_rd, 5, "{\"type\":\"object\",\"properties\":{\"project_id\":{\"type\":\"string\"},"
         "\"path\":{\"type\":\"string\"},\"start_line\":{\"type\":\"integer\"},\"end_line\":{\"type\":\"integer\"},"
         "\"files\":{\"type\":\"array\"}}}",
-        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_read_files);
+        fn_read_files);
 
     const char *kw_sr[] = {"search", "grep", "find text", "regex", "搜索文本", "查找代码"};
-    tool_snapshot_add(snap, "search_text", "Search file contents",
+    add_builtin(snap, cfg, "search_text", "Search file contents",
         "Search a project with query or queries[]. Defaults to literal case-sensitive; set literal=false for PCRE2 regex.",
         kw_sr, 6, "{\"type\":\"object\",\"properties\":{\"project_id\":{\"type\":\"string\"},"
         "\"path\":{\"type\":\"string\"},\"query\":{\"type\":\"string\"},\"queries\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},"
         "\"literal\":{\"type\":\"boolean\"},\"case_sensitive\":{\"type\":\"boolean\"},\"max_results\":{\"type\":\"integer\"}}}",
-        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_search_text);
+        fn_search_text);
 
     const char *kw_wr[] = {"write file", "create file", "save", "写入文件", "创建文件"};
-    tool_snapshot_add(snap, "write_file", "Write or overwrite a file",
+    add_builtin(snap, cfg, "write_file", "Write or overwrite a file",
         "Write full file contents atomically with optional expected_sha256 CAS check.",
         kw_wr, 5, "{\"type\":\"object\",\"required\":[\"path\",\"content\"],\"properties\":{"
         "\"project_id\":{\"type\":\"string\"},\"path\":{\"type\":\"string\"},\"content\":{\"type\":\"string\"},"
         "\"expected_sha256\":{\"type\":\"string\"}}}",
-        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_write_file);
+        fn_write_file);
 
     const char *kw_ed[] = {"edit file", "replace text", "patch", "修改文件", "替换文本"};
-    tool_snapshot_add(snap, "apply_file_edits", "Replace exact text in one file",
+    add_builtin(snap, cfg, "apply_file_edits", "Replace exact text in one file",
         "Read SHA-256 with read_files first. Supply old_text+new_text or edits[] for atomic CAS replacements.",
         kw_ed, 5, "{\"type\":\"object\",\"required\":[\"path\",\"expected_sha256\"],\"properties\":{"
         "\"project_id\":{\"type\":\"string\"},\"path\":{\"type\":\"string\"},\"expected_sha256\":{\"type\":\"string\"},"
         "\"old_text\":{\"type\":\"string\"},\"new_text\":{\"type\":\"string\"},\"edits\":{\"type\":\"array\"}}}",
-        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_apply_file_edits);
+        fn_apply_file_edits);
 
     const char *kw_bt[] = {"batch file", "delete file", "move file", "rename", "批量文件", "删除文件", "移动文件"};
-    tool_snapshot_add(snap, "apply_file_batch", "Batch write, delete or move files",
+    add_builtin(snap, cfg, "apply_file_batch", "Batch write, delete or move files",
         "Apply multiple write, delete or move operations in a registered project.",
         kw_bt, 7, "{\"type\":\"object\",\"required\":[\"operations\"],\"properties\":{"
         "\"project_id\":{\"type\":\"string\"},\"operations\":{\"type\":\"array\"}}}",
-        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_apply_file_batch);
+        fn_apply_file_batch);
 
     const char *kw_ex[] = {"executables", "commands", "aliases", "可执行命令"};
-    tool_snapshot_add(snap, "list_executables", "List allowed executable aliases",
+    add_builtin(snap, cfg, "list_executables", "List allowed executable aliases",
         "List configured executable aliases allowed for run_process.",
         kw_ex, 4, "{\"type\":\"object\",\"properties\":{}}",
-        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_list_executables);
+        fn_list_executables);
 
     const char *kw_rp[] = {"run process", "execute command", "shell", "运行命令", "执行进程"};
-    tool_snapshot_add(snap, "run_process", "Execute one or more commands",
+    add_builtin(snap, cfg, "run_process", "Execute one or more commands",
         "Run an allowed executable alias in a project (or commands[] batch) without an implicit shell.",
         kw_rp, 5, "{\"type\":\"object\",\"properties\":{\"project_id\":{\"type\":\"string\"},"
         "\"executable\":{\"type\":\"string\"},\"args\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}},"
         "\"wait_ms\":{\"type\":\"integer\"},\"timeout_ms\":{\"type\":\"integer\"},\"commands\":{\"type\":\"array\"}}}",
-        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_run_process);
+        fn_run_process);
 
     const char *kw_ob[] = {"observe job", "job output", "process status", "查看任务", "进程输出"};
-    tool_snapshot_add(snap, "observe_job", "Read process status and incremental output",
+    add_builtin(snap, cfg, "observe_job", "Read process status and incremental output",
         "Read status, exit_code and incremental stdout/stderr for job_id or jobs[].",
         kw_ob, 5, "{\"type\":\"object\",\"properties\":{\"job_id\":{\"type\":\"string\"},"
         "\"jobs\":{\"type\":\"array\"},\"stdout_cursor\":{\"type\":\"integer\"},\"stderr_cursor\":{\"type\":\"integer\"},"
         "\"wait_ms\":{\"type\":\"integer\"}}}",
-        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_observe_job);
+        fn_observe_job);
 
     const char *kw_cn[] = {"cancel job", "kill process", "stop", "取消任务", "终止进程"};
-    tool_snapshot_add(snap, "cancel_job", "Cancel a running job",
+    add_builtin(snap, cfg, "cancel_job", "Cancel a running job",
         "Send SIGTERM to a running process job.",
         kw_cn, 5, "{\"type\":\"object\",\"required\":[\"job_id\"],\"properties\":{\"job_id\":{\"type\":\"string\"}}}",
-        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_cancel_job);
+        fn_cancel_job);
 
     const char *kw_op[] = {"operation receipt", "idempotency", "操作回执"};
-    tool_snapshot_add(snap, "get_operation", "Read operation receipt",
+    add_builtin(snap, cfg, "get_operation", "Read operation receipt",
         "Read durable receipt for a previously submitted operation_id.",
         kw_op, 3, "{\"type\":\"object\",\"required\":[\"operation_id\"],\"properties\":{\"operation_id\":{\"type\":\"string\"}}}",
-        nullptr, TOOL_KIND_BUILTIN, nullptr, nullptr, fn_get_operation);
+        fn_get_operation);
 }

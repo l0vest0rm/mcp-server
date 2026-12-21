@@ -11,6 +11,7 @@
 #include "state/db.h"
 
 #include <curl/curl.h>
+#include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,14 +22,24 @@ typedef struct {
     mcp_db_t *db;
     tool_registry_t *registry;
     mcp_kernel_t *kernel;
+    mcp_plane_t plane;
 } app_ctx_t;
 
 static http_server_t *g_server = nullptr;
+static http_server_t *g_local_server = nullptr;
 
 static void on_signal([[maybe_unused]] int sig) {
     if (g_server) {
         http_server_stop(g_server);
     }
+    if (g_local_server) {
+        http_server_stop(g_local_server);
+    }
+}
+
+static void *local_server_thread_main(void *arg) {
+    http_server_run((http_server_t *)arg);
+    return nullptr;
 }
 
 static void handle_http(http_req_t *req, http_resp_t *resp, void *vctx) {
@@ -37,26 +48,55 @@ static void handle_http(http_req_t *req, http_resp_t *resp, void *vctx) {
     const char *origin = http_req_header(req, "origin");
     const char *ua = http_req_header(req, "user-agent");
     if (strcmp(req->path, "/healthz") != 0) {
-        log_info("http", "%s %s ua=%s proto=%s",
+        log_info("http", "plane=%s %s %s ua=%s proto=%s",
+                 app->plane == MCP_PLANE_LOCAL ? "local" : "public",
                  req->method, req->path,
                  ua ? ua : "",
                  http_req_header(req, "mcp-protocol-version") ? http_req_header(req, "mcp-protocol-version") : "");
     }
-    if (!config_origin_allowed(app->cfg, origin)) {
+    if (app->plane == MCP_PLANE_PUBLIC && !config_origin_allowed(app->cfg, origin)) {
         log_error("http", "origin_rejected origin=%s", origin ? origin : "");
+        http_resp_json(resp, &req->arena, 403, "{\"error\":\"origin_not_allowed\"}");
+        return;
+    }
+    if (app->plane == MCP_PLANE_LOCAL && origin && origin[0] != '\0') {
+        log_error("http", "local_origin_rejected origin=%s", origin);
         http_resp_json(resp, &req->arena, 403, "{\"error\":\"origin_not_allowed\"}");
         return;
     }
 
     if (strcmp(req->path, "/healthz") == 0 || strcmp(req->path, "/server-health") == 0) {
         tool_snapshot_t *snap = tool_registry_get(app->registry);
+        char plane_gen[65];
+        size_t visible_cnt = tool_snapshot_stats_for_plane(
+            snap, app->plane, app->cfg->local_listener.include_public_tools, plane_gen);
         char *body = arena_sprintf(&req->arena,
-            "{\"ok\":true,\"version\":\"0.1.0-c\",\"mode\":\"single-machine\","
+            "{\"ok\":true,\"version\":\"0.1.0-c\",\"mode\":\"single-machine\",\"plane\":\"%s\","
             "\"modernProtocolEnabled\":%s,\"toolCount\":%zu,\"catalogGeneration\":\"%s\"}",
+            app->plane == MCP_PLANE_LOCAL ? "local" : "public",
             app->cfg->modern_protocol_enabled ? "true" : "false",
-            snap->count, snap->generation);
+            visible_cnt, plane_gen);
         tool_snapshot_release(snap);
         http_resp_json(resp, &req->arena, 200, body);
+        return;
+    }
+
+    if (app->plane == MCP_PLANE_LOCAL) {
+        if (strcmp(req->path, "/mcp") == 0) {
+            if (strcmp(req->method, "HEAD") == 0) {
+                http_resp_empty(resp, 200);
+                return;
+            }
+            oauth_principal_t principal;
+            if (!oauth_verify_local(app->cfg, req, &principal)) {
+                http_resp_set_header(resp, &req->arena, "WWW-Authenticate", "Bearer realm=\"mcp-local\"");
+                http_resp_json(resp, &req->arena, 401, "{\"error\":\"unauthorized\"}");
+                return;
+            }
+            mcp_handle_http(app->kernel, &principal, req, resp);
+            return;
+        }
+        http_resp_json(resp, &req->arena, 404, "{\"error\":\"not_found\"}");
         return;
     }
 
@@ -217,19 +257,27 @@ int main(int argc, char **argv) {
         .dispatch_fn = provider_dispatch
     };
 
-    app_ctx_t app = {
+    app_ctx_t app_public = {
         .cfg = &cfg,
         .db = &db,
         .registry = &registry,
-        .kernel = &kernel
+        .kernel = &kernel,
+        .plane = MCP_PLANE_PUBLIC
+    };
+    app_ctx_t app_local = {
+        .cfg = &cfg,
+        .db = &db,
+        .registry = &registry,
+        .kernel = &kernel,
+        .plane = MCP_PLANE_LOCAL
     };
 
     http_server_t *srv = http_server_create(
         cfg.listen_host, cfg.listen_port,
         cfg.worker_threads, cfg.max_request_bytes,
-        handle_http, &app, errbuf, sizeof(errbuf));
+        handle_http, &app_public, errbuf, sizeof(errbuf));
     if (!srv) {
-        log_error("main", "server init failed: %s", errbuf);
+        log_error("main", "public server init failed: %s", errbuf);
         provider_manager_destroy(pm);
         job_manager_destroy(job_mgr);
         tool_registry_destroy(&registry);
@@ -239,18 +287,56 @@ int main(int argc, char **argv) {
         return 1;
     }
 
+    http_server_t *local_srv = nullptr;
+    pthread_t local_th;
+    bool local_th_started = false;
+    if (cfg.local_listener.enabled) {
+        local_srv = http_server_create(
+            cfg.local_listener.listen_host, cfg.local_listener.listen_port,
+            cfg.worker_threads, cfg.max_request_bytes,
+            handle_http, &app_local, errbuf, sizeof(errbuf));
+        if (!local_srv) {
+            log_error("main", "local server init failed: %s", errbuf);
+            http_server_destroy(srv);
+            provider_manager_destroy(pm);
+            job_manager_destroy(job_mgr);
+            tool_registry_destroy(&registry);
+            db_close(&db);
+            config_free(&cfg);
+            curl_global_cleanup();
+            return 1;
+        }
+    }
+
     g_server = srv;
+    g_local_server = local_srv;
     signal(SIGINT, on_signal);
     signal(SIGTERM, on_signal);
 
     tool_snapshot_t *snap = tool_registry_get(&registry);
-    log_info("main", "mcpd listening on %s:%u (publicOrigin=%s, tools=%zu)",
-             cfg.listen_host, http_server_bound_port(srv), cfg.public_origin, snap->count);
+    size_t pub_cnt = tool_snapshot_stats_for_plane(snap, MCP_PLANE_PUBLIC, cfg.local_listener.include_public_tools, nullptr);
+    size_t loc_cnt = tool_snapshot_stats_for_plane(snap, MCP_PLANE_LOCAL, cfg.local_listener.include_public_tools, nullptr);
+    log_info("main", "mcpd public plane listening on %s:%u (publicOrigin=%s, publicTools=%zu)",
+             cfg.listen_host, http_server_bound_port(srv), cfg.public_origin, pub_cnt);
+    if (local_srv) {
+        local_th_started = (pthread_create(&local_th, nullptr, local_server_thread_main, local_srv) == 0);
+        log_info("main", "mcpd local plane listening on %s:%u (auth=%s, localTools=%zu)",
+                 cfg.local_listener.listen_host, http_server_bound_port(local_srv),
+                 cfg.local_listener.auth_mode, loc_cnt);
+    }
     tool_snapshot_release(snap);
 
     http_server_run(srv);
 
     log_info("main", "shutting down...");
+    if (local_srv) {
+        http_server_stop(local_srv);
+        if (local_th_started) {
+            pthread_join(local_th, nullptr);
+        }
+        http_server_destroy(local_srv);
+        g_local_server = nullptr;
+    }
     http_server_destroy(srv);
     g_server = nullptr;
     provider_manager_destroy(pm);

@@ -1,4 +1,5 @@
 #include "provider/provider.h"
+#include "core/crypto.h"
 #include "core/log.h"
 #include "core/strbuf.h"
 
@@ -20,27 +21,45 @@
 
 extern char **environ;
 
+typedef enum {
+    REFRESH_PERIODIC = 0,
+    REFRESH_STARTUP = 1,
+    REFRESH_LAZY = 2
+} provider_refresh_policy_t;
+
 typedef struct {
     char *id;
     tool_kind_t kind;
+    tool_visibility_t visibility;
+    provider_refresh_policy_t refresh_policy;
+    uint64_t idle_timeout_sec;
     bool enabled;
     char *url;
     char *bearer_token_file;
     char *command_alias;
     char **args;
     size_t args_count;
+    char **env_kv;
+    size_t env_count;
     char *tool_name; /* for fileTransform */
     char *description;
+    char *summary;   /* 1-line toolkit summary for L0 index */
     uint64_t startup_timeout_ms;
     uint64_t call_timeout_ms;
     bool preserve_tool_names;
     yyjson_mut_val *tool_discovery_overlay; /* points into cfg->raw_doc */
 
-    /* Runtime state for mcpStdio */
+    /* Runtime state for mcpStdio & cached discovery */
     pthread_mutex_t io_mu;
     pid_t pid;
     int stdin_fd;
     int stdout_fd;
+    bool initialized;
+    bool discovered_once;
+    uint64_t next_rpc_id;
+    uint64_t last_used_sec;
+    char *cached_tools_json;
+    strbuf_t stdout_buf;
 } provider_item_t;
 
 struct provider_manager {
@@ -139,8 +158,98 @@ static bool http_mcp_post(const provider_item_t *p, const char *req_json, uint64
     return (rc == CURLE_OK && status >= 200 && status < 300);
 }
 
-static bool stdio_ensure_started(const mcp_config_t *cfg, provider_item_t *p) {
-    if (p->pid > 0 && p->stdin_fd >= 0 && p->stdout_fd >= 0) return true;
+static void stdio_stop_locked(provider_item_t *p) {
+    if (p->stdin_fd >= 0) {
+        close(p->stdin_fd);
+        p->stdin_fd = -1;
+    }
+    if (p->stdout_fd >= 0) {
+        close(p->stdout_fd);
+        p->stdout_fd = -1;
+    }
+    if (p->pid > 0) {
+        kill(p->pid, SIGTERM);
+        bool reaped = false;
+        for (int i = 0; i < 20; i++) {
+            pid_t w = waitpid(p->pid, nullptr, WNOHANG);
+            if (w == p->pid || w < 0) {
+                reaped = true;
+                break;
+            }
+            usleep(25000);
+        }
+        if (!reaped) {
+            kill(p->pid, SIGKILL);
+            waitpid(p->pid, nullptr, 0);
+        }
+        p->pid = 0;
+    }
+    p->initialized = false;
+    sb_reset(&p->stdout_buf);
+}
+
+static bool stdio_read_response_locked(provider_item_t *p, uint64_t expected_id,
+                                       uint64_t timeout_ms, strbuf_t *resp_line) {
+    uint64_t start_sec = now_unix_sec();
+    uint64_t max_sec = (timeout_ms > 0 ? timeout_ms : 15000) / 1000u + 1u;
+    int poll_ms = (int)(timeout_ms > 0 ? timeout_ms : 15000);
+    if (poll_ms > 1000) poll_ms = 1000;
+    char chunk[4096];
+
+    for (;;) {
+        sb_reset(resp_line);
+        bool got_line = false;
+        while (now_unix_sec() - start_sec <= max_sec) {
+            if (p->stdout_buf.len > 0) {
+                char *nl = memchr(p->stdout_buf.data, '\n', p->stdout_buf.len);
+                if (nl) {
+                    size_t line_len = (size_t)(nl - p->stdout_buf.data);
+                    size_t trim_len = (line_len > 0 && p->stdout_buf.data[line_len - 1] == '\r') ? line_len - 1 : line_len;
+                    sb_append(resp_line, p->stdout_buf.data, trim_len);
+                    size_t rem = p->stdout_buf.len - (line_len + 1);
+                    if (rem > 0) {
+                        memmove(p->stdout_buf.data, nl + 1, rem);
+                    }
+                    p->stdout_buf.len = rem;
+                    if (p->stdout_buf.data) p->stdout_buf.data[rem] = '\0';
+                    got_line = true;
+                    break;
+                }
+            }
+            struct pollfd pfd = { .fd = p->stdout_fd, .events = POLLIN };
+            int pr = poll(&pfd, 1, poll_ms);
+            if (pr < 0) {
+                if (errno == EINTR) continue;
+                stdio_stop_locked(p);
+                return false;
+            }
+            if (pr == 0) continue;
+            ssize_t n = read(p->stdout_fd, chunk, sizeof(chunk));
+            if (n <= 0) {
+                stdio_stop_locked(p);
+                return false;
+            }
+            sb_append(&p->stdout_buf, chunk, (size_t)n);
+        }
+        if (!got_line) return false;
+        if (resp_line->len == 0) continue;
+
+        yyjson_doc *doc = yyjson_read(resp_line->data, resp_line->len, 0);
+        if (!doc) continue; /* skip non-JSON stdout noise */
+        yyjson_val *root = yyjson_doc_get_root(doc);
+        yyjson_val *idv = (root && yyjson_is_obj(root)) ? yyjson_obj_get(root, "id") : nullptr;
+        bool matched = idv && ((yyjson_is_uint(idv) && yyjson_get_uint(idv) == expected_id) ||
+                               (yyjson_is_sint(idv) && yyjson_get_sint(idv) == (int64_t)expected_id));
+        yyjson_doc_free(doc);
+        if (matched) return true;
+        /* Otherwise it was a notification or mismatched message; keep reading */
+    }
+}
+
+static bool stdio_ensure_started_locked(const mcp_config_t *cfg, provider_item_t *p) {
+    if (p->pid > 0 && p->stdin_fd >= 0 && p->stdout_fd >= 0 && p->initialized) return true;
+    if (p->pid > 0) stdio_stop_locked(p);
+
     const char *exe = find_exec_alias(cfg, p->command_alias);
     if (!exe) {
         log_error("provider", "stdio provider '%s': unknown executableAlias '%s'",
@@ -169,9 +278,36 @@ static bool stdio_ensure_started(const mcp_config_t *cfg, provider_item_t *p) {
     for (size_t i = 0; i < p->args_count; i++) argv[i + 1] = p->args[i];
     argv[p->args_count + 1] = nullptr;
 
+    char **child_env = environ;
+    char **custom_env = nullptr;
+    if (p->env_count > 0) {
+        size_t base_cnt = 0;
+        while (environ && environ[base_cnt]) base_cnt++;
+        custom_env = calloc(base_cnt + p->env_count + 1, sizeof(char *));
+        size_t out_cnt = 0;
+        for (size_t i = 0; i < base_cnt; i++) {
+            const char *eq = strchr(environ[i], '=');
+            size_t klen = eq ? (size_t)(eq - environ[i]) : strlen(environ[i]);
+            bool overridden = false;
+            for (size_t j = 0; j < p->env_count; j++) {
+                if (strncmp(p->env_kv[j], environ[i], klen) == 0 && p->env_kv[j][klen] == '=') {
+                    overridden = true;
+                    break;
+                }
+            }
+            if (!overridden) custom_env[out_cnt++] = environ[i];
+        }
+        for (size_t j = 0; j < p->env_count; j++) {
+            custom_env[out_cnt++] = p->env_kv[j];
+        }
+        custom_env[out_cnt] = nullptr;
+        child_env = custom_env;
+    }
+
     pid_t pid = 0;
-    int rc = posix_spawn(&pid, exe, &fa, nullptr, argv, environ);
+    int rc = posix_spawn(&pid, exe, &fa, nullptr, argv, child_env);
     posix_spawn_file_actions_destroy(&fa);
+    free(custom_env);
     free(argv);
     close(in_pipe[0]);
     close(out_pipe[1]);
@@ -184,39 +320,65 @@ static bool stdio_ensure_started(const mcp_config_t *cfg, provider_item_t *p) {
     p->pid = pid;
     p->stdin_fd = in_pipe[1];
     p->stdout_fd = out_pipe[0];
+    p->initialized = false;
+
+    /* Perform single MCP initialize handshake */
+    uint64_t init_id = ++p->next_rpc_id;
+    char init_req[512];
+    int ilen = snprintf(init_req, sizeof(init_req),
+        "{\"jsonrpc\":\"2.0\",\"id\":%llu,\"method\":\"initialize\","
+        "\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},"
+        "\"clientInfo\":{\"name\":\"mcpd\",\"version\":\"0.1.0\"}}}\n",
+        (unsigned long long)init_id);
+    if (ilen <= 0 || write(p->stdin_fd, init_req, (size_t)ilen) != (ssize_t)ilen) {
+        stdio_stop_locked(p);
+        return false;
+    }
+
+    strbuf_t init_resp;
+    sb_init(&init_resp);
+    bool init_ok = stdio_read_response_locked(p, init_id,
+                                              p->startup_timeout_ms ? p->startup_timeout_ms : 15000,
+                                              &init_resp);
+    sb_free(&init_resp);
+    if (!init_ok) {
+        stdio_stop_locked(p);
+        return false;
+    }
+
+    const char *notif = "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\",\"params\":{}}\n";
+    if (write(p->stdin_fd, notif, strlen(notif)) != (ssize_t)strlen(notif)) {
+        stdio_stop_locked(p);
+        return false;
+    }
+    usleep(50000); /* give strict/unbuffered stdio servers time to consume initialized before next RPC */
+
+    p->initialized = true;
+    p->last_used_sec = now_unix_sec();
     return true;
 }
 
 static bool stdio_rpc(const mcp_config_t *cfg, provider_item_t *p, const char *req_line,
-                      uint64_t timeout_ms, strbuf_t *resp_line) {
+                      uint64_t expected_id, uint64_t timeout_ms, strbuf_t *resp_line) {
     pthread_mutex_lock(&p->io_mu);
-    if (!stdio_ensure_started(cfg, p)) {
+    if (!stdio_ensure_started_locked(cfg, p)) {
         pthread_mutex_unlock(&p->io_mu);
         return false;
     }
 
     size_t rlen = strlen(req_line);
     if (write(p->stdin_fd, req_line, rlen) != (ssize_t)rlen || write(p->stdin_fd, "\n", 1) != 1) {
+        stdio_stop_locked(p);
         pthread_mutex_unlock(&p->io_mu);
         return false;
     }
 
-    int deadline_ms = (int)(timeout_ms > 0 ? timeout_ms : 15000);
-    char ch;
-    while (deadline_ms > 0) {
-        struct pollfd pfd = { .fd = p->stdout_fd, .events = POLLIN };
-        int pr = poll(&pfd, 1, deadline_ms);
-        if (pr <= 0) break;
-        ssize_t n = read(p->stdout_fd, &ch, 1);
-        if (n <= 0) break;
-        if (ch == '\n') {
-            pthread_mutex_unlock(&p->io_mu);
-            return resp_line->len > 0;
-        }
-        sb_append_char(resp_line, ch);
+    bool ok = stdio_read_response_locked(p, expected_id, timeout_ms, resp_line);
+    if (ok) {
+        p->last_used_sec = now_unix_sec();
     }
     pthread_mutex_unlock(&p->io_mu);
-    return false;
+    return ok;
 }
 
 static void add_discovered_tools(tool_snapshot_t *snap, const provider_item_t *p, yyjson_val *tools_arr) {
@@ -270,8 +432,10 @@ static void add_discovered_tools(tool_snapshot_t *snap, const provider_item_t *p
         yyjson_val *ov_out = yyjson_obj_get(t, "outputSchema");
         char *out_schema = (ov_out && yyjson_is_obj(ov_out)) ? yyjson_val_write(ov_out, 0, nullptr) : nullptr;
 
-        tool_snapshot_add(snap, name_buf, title, desc, kws, kw_count,
-                          in_schema, out_schema, p->kind, p->id, up_name, nullptr);
+        tool_snapshot_add_ex(snap, name_buf, title, desc, kws, kw_count,
+                             in_schema, out_schema, p->kind, p->visibility,
+                             p->id, p->summary ? p->summary : p->description,
+                             up_name, nullptr);
         free(in_schema);
         free(out_schema);
     }
@@ -302,6 +466,7 @@ provider_manager_t *provider_manager_create(const mcp_config_t *cfg,
 
             provider_item_t *p = &pm->items[pm->count];
             pthread_mutex_init(&p->io_mu, nullptr);
+            sb_init(&p->stdout_buf);
             p->stdin_fd = -1;
             p->stdout_fd = -1;
             p->id = xstrdup(yyjson_mut_get_str(idv));
@@ -311,10 +476,33 @@ provider_manager_t *provider_manager_create(const mcp_config_t *cfg,
             p->preserve_tool_names = (ptn && yyjson_mut_is_bool(ptn)) ? yyjson_mut_get_bool(ptn) : false;
 
             const char *ks = yyjson_mut_get_str(kv);
-            if (strcmp(ks, "mcpHttp") == 0) p->kind = TOOL_KIND_MCP_HTTP;
-            else if (strcmp(ks, "mcpStdio") == 0) p->kind = TOOL_KIND_MCP_STDIO;
-            else if (strcmp(ks, "fileTransform") == 0) p->kind = TOOL_KIND_FILE_TRANSFORM;
-            else continue;
+            if (strcmp(ks, "mcpHttp") == 0) {
+                p->kind = TOOL_KIND_MCP_HTTP;
+                p->refresh_policy = REFRESH_PERIODIC;
+            } else if (strcmp(ks, "mcpStdio") == 0) {
+                p->kind = TOOL_KIND_MCP_STDIO;
+                p->refresh_policy = REFRESH_STARTUP;
+            } else if (strcmp(ks, "fileTransform") == 0) {
+                p->kind = TOOL_KIND_FILE_TRANSFORM;
+                p->refresh_policy = REFRESH_STARTUP;
+            } else {
+                continue;
+            }
+
+            /* Fail-closed visibility default: local-only unless explicitly marked public/all */
+            p->visibility = TOOL_VIS_LOCAL;
+            yyjson_mut_val *vis_v = yyjson_mut_obj_get(it, "visibility");
+            if (vis_v && yyjson_mut_is_str(vis_v)) {
+                config_parse_visibility(yyjson_mut_get_str(vis_v), &p->visibility);
+            }
+
+            yyjson_mut_val *rp_v = yyjson_mut_obj_get(it, "refreshPolicy");
+            if (rp_v && yyjson_mut_is_str(rp_v)) {
+                const char *rps = yyjson_mut_get_str(rp_v);
+                if (strcmp(rps, "periodic") == 0) p->refresh_policy = REFRESH_PERIODIC;
+                else if (strcmp(rps, "startup") == 0) p->refresh_policy = REFRESH_STARTUP;
+                else if (strcmp(rps, "lazy") == 0) p->refresh_policy = REFRESH_LAZY;
+            }
 
             yyjson_mut_val *v;
             if ((v = yyjson_mut_obj_get(it, "url")) && yyjson_mut_is_str(v)) p->url = xstrdup(yyjson_mut_get_str(v));
@@ -322,8 +510,14 @@ provider_manager_t *provider_manager_create(const mcp_config_t *cfg,
             if ((v = yyjson_mut_obj_get(it, "commandAlias")) && yyjson_mut_is_str(v)) p->command_alias = xstrdup(yyjson_mut_get_str(v));
             if ((v = yyjson_mut_obj_get(it, "toolName")) && yyjson_mut_is_str(v)) p->tool_name = xstrdup(yyjson_mut_get_str(v));
             if ((v = yyjson_mut_obj_get(it, "description")) && yyjson_mut_is_str(v)) p->description = xstrdup(yyjson_mut_get_str(v));
+            if ((v = yyjson_mut_obj_get(it, "summary")) && yyjson_mut_is_str(v)) p->summary = xstrdup(yyjson_mut_get_str(v));
             if ((v = yyjson_mut_obj_get(it, "startupTimeoutMs")) && yyjson_mut_is_uint(v)) p->startup_timeout_ms = yyjson_mut_get_uint(v);
             if ((v = yyjson_mut_obj_get(it, "callTimeoutMs")) && yyjson_mut_is_uint(v)) p->call_timeout_ms = yyjson_mut_get_uint(v);
+            if ((v = yyjson_mut_obj_get(it, "idleTimeoutSeconds")) && yyjson_mut_is_uint(v)) {
+                p->idle_timeout_sec = yyjson_mut_get_uint(v);
+            } else if (p->refresh_policy == REFRESH_LAZY) {
+                p->idle_timeout_sec = 300;
+            }
             if ((v = yyjson_mut_obj_get(it, "toolDiscovery")) && yyjson_mut_is_obj(v)) p->tool_discovery_overlay = v;
 
             yyjson_mut_val *args_v = yyjson_mut_obj_get(it, "args");
@@ -333,6 +527,25 @@ provider_manager_t *provider_manager_create(const mcp_config_t *cfg,
                 yyjson_mut_val *av;
                 yyjson_mut_arr_foreach(args_v, ai, am, av) {
                     if (yyjson_mut_is_str(av)) p->args[p->args_count++] = xstrdup(yyjson_mut_get_str(av));
+                }
+            }
+
+            yyjson_mut_val *env_v = yyjson_mut_obj_get(it, "env");
+            if (env_v && yyjson_mut_is_obj(env_v) && yyjson_mut_obj_size(env_v) > 0) {
+                p->env_kv = calloc(yyjson_mut_obj_size(env_v), sizeof(char *));
+                size_t ei, em;
+                yyjson_mut_val *ek, *ev;
+                yyjson_mut_obj_foreach(env_v, ei, em, ek, ev) {
+                    if (yyjson_mut_is_str(ek) && yyjson_mut_is_str(ev)) {
+                        const char *ks2 = yyjson_mut_get_str(ek);
+                        const char *vs2 = yyjson_mut_get_str(ev);
+                        size_t n2 = strlen(ks2) + strlen(vs2) + 2;
+                        char *kv2 = malloc(n2);
+                        if (kv2) {
+                            snprintf(kv2, n2, "%s=%s", ks2, vs2);
+                            p->env_kv[p->env_count++] = kv2;
+                        }
+                    }
                 }
             }
             pm->count++;
@@ -371,32 +584,68 @@ void provider_manager_refresh(provider_manager_t *pm) {
             }
             sb_free(&resp);
         } else if (p->kind == TOOL_KIND_MCP_STDIO) {
-            strbuf_t init_r, list_r;
-            sb_init(&init_r);
-            sb_init(&list_r);
-            const char *init_req =
-                "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"mcpd\",\"version\":\"0.1.0\"}}}";
-            if (stdio_rpc(pm->cfg, p, init_req, p->startup_timeout_ms ? p->startup_timeout_ms : 15000, &init_r)) {
-                const char *list_req = "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}";
-                if (stdio_rpc(pm->cfg, p, list_req, 10000, &list_r)) {
+            /* Reap idle stdio child if configured */
+            pthread_mutex_lock(&p->io_mu);
+            uint64_t now = now_unix_sec();
+            if (p->pid > 0 && p->idle_timeout_sec > 0 &&
+                now > p->last_used_sec && (now - p->last_used_sec) >= p->idle_timeout_sec) {
+                log_info("provider", "reaping idle stdio provider '%s'", p->id);
+                stdio_stop_locked(p);
+            }
+            bool use_cache = (p->discovered_once && p->cached_tools_json && p->refresh_policy != REFRESH_PERIODIC);
+            pthread_mutex_unlock(&p->io_mu);
+
+            if (use_cache) {
+                yyjson_doc *cdoc = yyjson_read(p->cached_tools_json, strlen(p->cached_tools_json), 0);
+                if (cdoc) {
+                    add_discovered_tools(snap, p, yyjson_doc_get_root(cdoc));
+                    yyjson_doc_free(cdoc);
+                }
+            } else {
+                strbuf_t list_r;
+                sb_init(&list_r);
+                uint64_t req_id = 0;
+                pthread_mutex_lock(&p->io_mu);
+                req_id = ++p->next_rpc_id;
+                pthread_mutex_unlock(&p->io_mu);
+                char list_req[128];
+                snprintf(list_req, sizeof(list_req),
+                         "{\"jsonrpc\":\"2.0\",\"id\":%llu,\"method\":\"tools/list\",\"params\":{}}",
+                         (unsigned long long)req_id);
+                if (stdio_rpc(pm->cfg, p, list_req, req_id, 10000, &list_r)) {
                     yyjson_doc *doc = yyjson_read(list_r.data, list_r.len, 0);
                     if (doc) {
                         yyjson_val *res = yyjson_obj_get(yyjson_doc_get_root(doc), "result");
                         yyjson_val *tools = res ? yyjson_obj_get(res, "tools") : nullptr;
-                        add_discovered_tools(snap, p, tools);
+                        if (tools && yyjson_is_arr(tools)) {
+                            add_discovered_tools(snap, p, tools);
+                            char *cached = yyjson_val_write(tools, 0, nullptr);
+                            if (cached) {
+                                pthread_mutex_lock(&p->io_mu);
+                                free(p->cached_tools_json);
+                                p->cached_tools_json = cached;
+                                p->discovered_once = true;
+                                if (p->refresh_policy == REFRESH_LAZY) {
+                                    stdio_stop_locked(p);
+                                }
+                                pthread_mutex_unlock(&p->io_mu);
+                            }
+                        }
                         yyjson_doc_free(doc);
                     }
+                } else {
+                    log_info("provider", "mcpStdio provider '%s' unavailable during refresh", p->id);
                 }
+                sb_free(&list_r);
             }
-            sb_free(&init_r);
-            sb_free(&list_r);
         } else if (p->kind == TOOL_KIND_FILE_TRANSFORM && p->tool_name) {
             const char *schema =
                 "{\"type\":\"object\",\"required\":[\"project_id\",\"paths\"],\"properties\":{"
                 "\"project_id\":{\"type\":\"string\"},\"paths\":{\"type\":\"array\",\"items\":{\"type\":\"string\"}}}}";
-            tool_snapshot_add(snap, p->tool_name, p->tool_name,
-                              p->description ? p->description : "Transform project files",
-                              nullptr, 0, schema, nullptr, TOOL_KIND_FILE_TRANSFORM, p->id, p->tool_name, nullptr);
+            tool_snapshot_add_ex(snap, p->tool_name, p->tool_name,
+                                 p->description ? p->description : "Transform project files",
+                                 nullptr, 0, schema, nullptr, TOOL_KIND_FILE_TRANSFORM, p->visibility,
+                                 p->id, p->summary ? p->summary : p->description, p->tool_name, nullptr);
         }
     }
 
@@ -443,8 +692,13 @@ void provider_manager_destroy(provider_manager_t *pm) {
         free(p->command_alias);
         for (size_t a = 0; a < p->args_count; a++) free(p->args[a]);
         free(p->args);
+        for (size_t e = 0; e < p->env_count; e++) free(p->env_kv[e]);
+        free(p->env_kv);
         free(p->tool_name);
         free(p->description);
+        free(p->summary);
+        free(p->cached_tools_json);
+        sb_free(&p->stdout_buf);
     }
     free(pm->items);
     free(pm);
@@ -466,11 +720,18 @@ tool_exec_result_t provider_dispatch(const tool_entry_t *entry, tool_exec_ctx_t 
         return tool_err_json(ctx->arena, "provider_disabled", "provider is not enabled");
     }
 
+    uint64_t rpc_id = 1;
+    if (target->kind == TOOL_KIND_MCP_STDIO) {
+        pthread_mutex_lock(&target->io_mu);
+        rpc_id = ++target->next_rpc_id;
+        pthread_mutex_unlock(&target->io_mu);
+    }
+
     yyjson_mut_doc *rpc = yyjson_mut_doc_new(nullptr);
     yyjson_mut_val *r = yyjson_mut_obj(rpc);
     yyjson_mut_doc_set_root(rpc, r);
     yyjson_mut_obj_add_str(rpc, r, "jsonrpc", "2.0");
-    yyjson_mut_obj_add_uint(rpc, r, "id", 1);
+    yyjson_mut_obj_add_uint(rpc, r, "id", rpc_id);
     yyjson_mut_obj_add_str(rpc, r, "method", "tools/call");
     yyjson_mut_val *params = yyjson_mut_obj(rpc);
     yyjson_mut_obj_add_str(rpc, params, "name", entry->upstream_name ? entry->upstream_name : entry->name);
@@ -489,7 +750,7 @@ tool_exec_result_t provider_dispatch(const tool_entry_t *entry, tool_exec_ctx_t 
     if (target->kind == TOOL_KIND_MCP_HTTP) {
         ok = http_mcp_post(target, req_json, target->call_timeout_ms ? target->call_timeout_ms : 100000, &resp);
     } else if (target->kind == TOOL_KIND_MCP_STDIO) {
-        ok = stdio_rpc(ctx->cfg, target, req_json, target->call_timeout_ms ? target->call_timeout_ms : 120000, &resp);
+        ok = stdio_rpc(ctx->cfg, target, req_json, rpc_id, target->call_timeout_ms ? target->call_timeout_ms : 120000, &resp);
     }
     free(req_json);
 

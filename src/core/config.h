@@ -5,6 +5,26 @@
 #include <stdint.h>
 #include <yyjson.h>
 
+typedef enum {
+    MCP_PLANE_PUBLIC = 0,
+    MCP_PLANE_LOCAL = 1
+} mcp_plane_t;
+
+typedef enum {
+    TOOL_VIS_LOCAL = 0,
+    TOOL_VIS_PUBLIC = 1,
+    TOOL_VIS_ALL = 2
+} tool_visibility_t;
+
+typedef struct {
+    bool enabled;
+    char *listen_host;
+    uint16_t listen_port;
+    char *auth_mode; /* "static_token" or "none" */
+    char *default_profile; /* "compact" or "native" */
+    bool include_public_tools;
+} mcp_local_listener_cfg_t;
+
 typedef struct {
     char *id;
     char *path;
@@ -32,6 +52,7 @@ typedef struct {
 
     char *oauth_owner_code;
     char *oauth_signing_secret;
+    char *local_bearer_token;
     uint64_t access_token_ttl_seconds;
     uint64_t session_ttl_seconds;
     uint64_t audit_ttl_seconds;
@@ -40,6 +61,8 @@ typedef struct {
     bool compact_enabled;
     char *default_profile; /* "compact" or "native" */
     size_t discovery_bytes;
+    tool_visibility_t builtins_visibility;
+    mcp_local_listener_cfg_t local_listener;
 
     size_t max_request_bytes;
     size_t max_response_bytes;
@@ -65,5 +88,6 @@ typedef struct {
 bool config_load(const char *config_path, const char *secrets_path, mcp_config_t *out, char *errbuf, size_t errcap);
 void config_free(mcp_config_t *cfg);
 bool config_origin_allowed(const mcp_config_t *cfg, const char *origin);
+bool config_parse_visibility(const char *s, tool_visibility_t *out);
 
 #endif

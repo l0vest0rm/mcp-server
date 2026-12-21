@@ -1,8 +1,8 @@
 {
   "listenHost": "127.0.0.1",
   "listenPort": 8790,
-  "publicOrigin": "https://rs.m2ai.cc",
-  "stateDb": "/Users/terry/.local/share/mcp-server/state/mcp.sqlite3",
+  "publicOrigin": "https://mcp.example.com",
+  "stateDb": "/Users/your-user/.local/share/mcp-server/state/mcp.sqlite3",
   "accessTokenTtlSeconds": 2592000,
   "sessionTtlSeconds": 3600,
   "auditTtlSeconds": 604800,
@@ -12,14 +12,82 @@
     "compactEnabled": true,
     "discoveryBytes": 65536
   },
+  "builtinsVisibility": "all",
+  "localListener": {
+    "enabled": true,
+    "listenHost": "127.0.0.1",
+    "listenPort": 8791,
+    "authMode": "static_token",
+    "defaultProfile": "compact",
+    "includePublicTools": true
+  },
   "allowedOrigins": [
     "https://chatgpt.com",
     "https://chat.openai.com"
   ],
   "workerThreads": 8,
   "sseKeepaliveSeconds": 15,
-  "projects": [],
-  "workspaceRoots": [],
-  "executableAliases": {},
-  "capabilityProviders": []
+  "projects": [
+    {
+      "id": "notes",
+      "path": "/Users/your-user/notes",
+      "description": "Personal notes and markdown documentation (supports built-in list_files, read_files, search_text, write_file, apply_file_edits, git)",
+      "allowWrite": true,
+      "trustedExecution": false
+    },
+    {
+      "id": "workspace",
+      "path": "/Users/your-user/projects/app",
+      "description": "Main development repository (supports file read/write, Git operations, and allowed run_process commands)",
+      "allowWrite": true,
+      "trustedExecution": true
+    }
+  ],
+  "workspaceRoots": [
+    {
+      "path": "/Users/your-user/shared-docs",
+      "allowRead": true,
+      "allowWrite": false
+    }
+  ],
+  "executableAliases": {
+    "git": "/usr/bin/git",
+    "python3": "/usr/bin/python3",
+    "bash": "/bin/bash",
+    "jq": "/opt/homebrew/bin/jq",
+    "example-local-mcp": "/Users/your-user/.local/bin/example-local-mcp"
+  },
+  "capabilityProviders": [
+    {
+      "kind": "mcpHttp",
+      "id": "example-http-service",
+      "visibility": "all",
+      "summary": "Example local HTTP MCP service shared with both public and local agents",
+      "enabled": false,
+      "url": "http://127.0.0.1:9001/mcp",
+      "bearerTokenFile": "/Users/your-user/.local/share/mcp-server/config/http-service.token",
+      "startupTimeoutMs": 5000,
+      "callTimeoutMs": 60000,
+      "preserveToolNames": false
+    },
+    {
+      "kind": "mcpStdio",
+      "id": "example-local-tool",
+      "visibility": "local",
+      "summary": "Example local-only stdio MCP toolkit (hidden from external agents, lazy-loaded for local agents)",
+      "refreshPolicy": "lazy",
+      "idleTimeoutSeconds": 300,
+      "enabled": false,
+      "commandAlias": "example-local-mcp",
+      "args": [
+        "--stdio"
+      ],
+      "env": {
+        "EXAMPLE_MODE": "local"
+      },
+      "startupTimeoutMs": 30000,
+      "callTimeoutMs": 120000,
+      "preserveToolNames": false
+    }
+  ]
 }
