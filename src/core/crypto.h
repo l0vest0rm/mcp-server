@@ -14,7 +14,7 @@ size_t crypto_base64url_encode(const uint8_t *in, size_t in_len, char *out, size
 bool crypto_base64url_decode(const char *in, size_t in_len, uint8_t *out, size_t out_cap, size_t *out_len);
 bool crypto_base64_decode(const char *in, size_t in_len, uint8_t *out, size_t out_cap, size_t *out_len);
 
-/* Matches Rust mcp_runtime::hmac_sha256: base64url(HMAC_SHA256(secret, payload)) */
+/* Base64url-encoded HMAC-SHA256 for signed access tokens. */
 bool crypto_hmac_sha256_b64url(const char *secret, const char *payload, char out[48]);
 
 bool crypto_const_eq(const char *a, const char *b);

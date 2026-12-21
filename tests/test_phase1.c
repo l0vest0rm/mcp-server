@@ -167,11 +167,10 @@ static void test_http_and_oauth_e2e(void) {
     char tmpdir[] = "/tmp/mcpd-test-XXXXXX";
     assert(mkdtemp(tmpdir) != nullptr);
 
-    char cfg_path[256], sec_path[256], db_path[256], legacy_path[256];
+    char cfg_path[256], sec_path[256], db_path[256];
     snprintf(cfg_path, sizeof(cfg_path), "%s/config.json", tmpdir);
     snprintf(sec_path, sizeof(sec_path), "%s/secrets.json", tmpdir);
     snprintf(db_path, sizeof(db_path), "%s/mcp.sqlite3", tmpdir);
-    snprintf(legacy_path, sizeof(legacy_path), "%s/legacy.sqlite3", tmpdir);
 
     FILE *f = fopen(cfg_path, "wb");
     assert(f != nullptr);
@@ -189,19 +188,6 @@ static void test_http_and_oauth_e2e(void) {
 
     mcp_db_t db;
     assert(db_open(&db, cfg.state_db, err, sizeof(err)));
-
-    /* Create a legacy DB and test import-oauth */
-    sqlite3 *ldb = nullptr;
-    assert(sqlite3_open(legacy_path, &ldb) == SQLITE_OK);
-    assert(sqlite3_exec(ldb,
-        "CREATE TABLE oauth_clients(id TEXT PRIMARY KEY, redirect_uris TEXT NOT NULL, secret_hash TEXT, expires_at INTEGER NOT NULL);"
-        "INSERT INTO oauth_clients VALUES('legacy-cid','[\"https://chatgpt.com/cb\"]',NULL,9999999999);",
-        nullptr, nullptr, nullptr) == SQLITE_OK);
-    sqlite3_close(ldb);
-
-    int imported = 0;
-    assert(db_import_legacy_oauth(&db, legacy_path, &imported, err, sizeof(err)));
-    assert(imported == 1);
 
     test_app_t app = { .cfg = &cfg, .db = &db };
     http_server_t *srv = http_server_create("127.0.0.1", 0, 4, 1048576, test_router, &app, err, sizeof(err));
@@ -335,7 +321,6 @@ static void test_http_and_oauth_e2e(void) {
     unlink(cfg_path);
     unlink(sec_path);
     unlink(db_path);
-    unlink(legacy_path);
     rmdir(tmpdir);
     printf("[PASS] test_http_and_oauth_e2e\n");
 }

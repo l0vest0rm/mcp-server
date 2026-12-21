@@ -15,7 +15,7 @@ typedef struct {
     size_t allowed_tools_count;
 } oauth_principal_t;
 
-/* Sign and verify HMAC-SHA256 tokens compatible with original mcp-runtime */
+/* Sign and verify HMAC-SHA256 access tokens. */
 char *oauth_sign_token(arena_t *a, const mcp_config_t *cfg, yyjson_mut_doc *claims_doc, uint64_t ttl_sec);
 yyjson_doc *oauth_verify_token(const mcp_config_t *cfg, const char *token_str);
 

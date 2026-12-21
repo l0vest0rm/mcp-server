@@ -1,66 +1,30 @@
-# 部署与切流指南（Tailscale + VPS 极简反代 + macOS `mcpd`）
+# 部署指南
 
-## 1. 构建与本地目录准备
+## 一键安装（推荐）
 
-```bash
-cd /Volumes/pssd/repo/mcp-server
-make test      # ASan + UBSan 全量单元与 E2E 测试
-make release   # 生成 bin/mcpd
-```
-
-创建常驻运行目录：
+在仓库根目录运行：
 
 ```bash
-mkdir -p ~/.local/share/mcp-server/{bin,config,state,logs}
-chmod 700 ~/.local/share/mcp-server/config
-cp bin/mcpd ~/.local/share/mcp-server/bin/mcpd
+./scripts/install.sh
 ```
 
-## 2. 迁移配置与旧 OAuth 状态（免 ChatGPT / Gemini 重新登录）
-
-1. 将 `config/config.example.json` 复制到 `~/.local/share/mcp-server/config/config.json`：
-   - `listenHost` 设为本机 Tailscale IP（如 `100.x.y.z`，或 `0.0.0.0` 配合防火墙）
-   - `listenPort` 设为 `8790`
-   - `publicOrigin` 保持 `https://rs.m2ai.cc`
-   - 将原 `mcp-runtime` 的 `projects`、`workspaceRoots`、`executableAliases`、`capabilityProviders` 拷贝进去
-2. 将原 VPS 的 `oauthOwnerCode` 和 `oauthSigningSecret` 填入 `~/.local/share/mcp-server/config/secrets.json` 并设权限 `chmod 600`。
-3. 从原 VPS 备份 `server.sqlite3` 并导入已有 OAuth 客户端：
+脚本执行 `make release`，创建 `~/.local/share/mcp-server/{bin,config,state,logs}`，生成随机的 OAuth 签名密钥、Owner code 和本机 Bearer token，写入默认工作目录配置，然后启动 `mcpd`。已有配置和密钥不会被覆盖，因此无需编辑示例配置文件，也不会丢失已有状态。
 
 ```bash
-~/.local/share/mcp-server/bin/mcpd import-oauth \
-  --config ~/.local/share/mcp-server/config/config.json \
-  --secrets ~/.local/share/mcp-server/config/secrets.json \
-  --from /path/to/old-server.sqlite3
+~/.local/share/mcp-server/mcp-server status
+~/.local/share/mcp-server/mcp-server logs
 ```
 
-## 3. 启动本机 `mcpd`
+## 本机 MCP
+
+本机端点是 `http://127.0.0.1:8791/mcp`。从 `secrets.json` 读取 `localBearerToken`，在客户端配置 Bearer token 即可调用。默认配置包含 `$HOME` 工作目录，文件读写和搜索工具开箱可用；需要额外目录或命令时再编辑 `config.json`。
+
+## ChatGPT、Gemini、Codex 等外部客户端
+
+外部端点是 `http://127.0.0.1:8790/mcp`，必须放在 HTTPS 反向代理或 Tailscale 后面，例如将公网域名的 `/mcp` 反代到 macOS 的 `8790`，并保持 SSE 的 `proxy_buffering off` 和足够长的读超时。把 `https://<域名>/mcp` 填入客户端后，客户端会通过 OAuth 发现文档注册并授权；Owner code 可用：
 
 ```bash
-~/.local/share/mcp-server/bin/mcpd serve \
-  --config ~/.local/share/mcp-server/config/config.json \
-  --secrets ~/.local/share/mcp-server/config/secrets.json
+~/.local/share/mcp-server/mcp-server owner-code
 ```
 
-验证本机健康：
-
-```bash
-curl -s http://<mac-tailscale-ip>:8790/healthz
-```
-
-## 4. Tailscale + VPS Nginx 极简反代
-
-1. 在 macOS 和 VPS (`jp1`) 均登录 Tailscale，并在 Tailscale 后台对两台机器开启 **Disable key expiry**。
-2. 编辑 VPS 上的 `/etc/nginx/sites-enabled/rs.m2ai.cc.conf`：
-   - 删除 `location = /tunnel`
-   - 将 `proxy_pass http://127.0.0.1:8790;` 改为 `proxy_pass http://<mac-tailscale-ip>:8790;`
-   - 保留 `proxy_buffering off;`、`proxy_read_timeout 1800s;` 及原有 TLS 证书配置
-3. 重载 Nginx 并停用原 VPS 上的 `mcp-runtime-server.service`：
-
-```bash
-sudo nginx -t && sudo systemctl reload nginx
-sudo systemctl disable --now mcp-runtime-server.service
-```
-
-4. 验收：
-   - `curl -s https://rs.m2ai.cc/healthz` 返回 `"mode":"single-machine"`
-   - ChatGPT 网页版（Modern `2026-07-28`）与 Gemini 网页版（Legacy `2025-11-25` + `gemini-compact`）直接复用既有 OAuth 连接即可正常调用。
+外部调用和本机调用共享同一工具注册表，但认证、监听地址和可见性相互隔离。Windows 尚未真实验证，不应作为生产部署平台。

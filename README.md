@@ -1,28 +1,32 @@
 # mcp-server (`mcpd`)
 
-纯 C23 单机版 macOS MCP Server，通过 **Tailscale + VPS 极简 Nginx 反代** 为 ChatGPT 网页版、Codex 和 Gemini 网页版提供统一 MCP 服务。
+纯 C23 单机 MCP 统一服务：同一个进程同时提供本机 MCP（默认 `127.0.0.1:8791`）和供 ChatGPT、Gemini、Codex 等外部客户端使用的 MCP HTTP 端点（默认 `127.0.0.1:8790`）。本机端点可提供文件读写、搜索、进程和已配置 Provider；外部端点使用 OAuth 2.1。
 
-- 架构设计：[docs/architecture.md](docs/architecture.md)
-- Tailscale + VPS Nginx 部署与切流指南：[docs/deployment.md](docs/deployment.md)
+## 平台支持
 
-## 快速构建与测试
+- 当前实际构建和端到端验证环境：Apple Silicon macOS **27.0.1**（Apple clang 21，Xcode Command Line Tools）。
+- Windows 尚未进行真实环境验证，不承诺可用；项目使用 `kqueue`、CommonCrypto 等 macOS API。
 
-```bash
-make test      # Debug + ASan/UBSan 全量单元与 E2E 测试
-make release   # 构建 Release 二进制 bin/mcpd
-```
+## 一键编译安装（无需修改配置）
 
-## 运行
+在仓库根目录执行：
 
 ```bash
-# 导入原 mcp-runtime VPS 的 OAuth 客户端（免重登）
-./bin/mcpd import-oauth \
-  --config ~/.local/share/mcp-server/config/config.json \
-  --secrets ~/.local/share/mcp-server/config/secrets.json \
-  --from /path/to/old-server.sqlite3
-
-# 启动服务
-./bin/mcpd serve \
-  --config ~/.local/share/mcp-server/config/config.json \
-  --secrets ~/.local/share/mcp-server/config/secrets.json
+./scripts/install.sh
 ```
+
+脚本会运行 `make release`，安装到 `~/.local/share/mcp-server/`，自动生成随机密钥、SQLite 状态库配置和本机工作目录，并启动服务。它不会覆盖已有的 `config.json` 或 `secrets.json`。之后可用 `~/.local/share/mcp-server/mcp-server status` 查看状态，`start|stop|restart|logs` 管理服务。
+
+## 手动构建
+
+```bash
+make test      # Debug + ASan/UBSan 单元与 E2E 测试
+make release   # 生成 bin/mcpd
+```
+
+## 客户端连接
+
+- 本机 MCP：`http://127.0.0.1:8791/mcp`，使用安装时生成的 `localBearerToken`。
+- 外部 ChatGPT/Gemini/Codex：将 `8790` 通过 HTTPS 反向代理或 Tailscale 暴露，客户端地址为 `https://<你的域名>/mcp`，按 OAuth 发现文档完成授权。
+
+更多协议说明见 [docs/architecture.md](docs/architecture.md)，部署示例见 [docs/deployment.md](docs/deployment.md)。

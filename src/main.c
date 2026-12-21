@@ -161,8 +161,7 @@ static void handle_http(http_req_t *req, http_resp_t *resp, void *vctx) {
 static void print_usage(void) {
     fprintf(stderr,
         "Usage:\n"
-        "  mcpd serve --config <path> [--secrets <path>]\n"
-        "  mcpd import-oauth --config <path> [--secrets <path>] --from <legacy-server.sqlite3>\n");
+        "  mcpd serve --config <path> [--secrets <path>]\n");
 }
 
 int main(int argc, char **argv) {
@@ -173,15 +172,12 @@ int main(int argc, char **argv) {
     const char *cmd = argv[1];
     const char *config_path = nullptr;
     const char *secrets_path = nullptr;
-    const char *import_from = nullptr;
 
     for (int i = 2; i < argc; i++) {
         if (strcmp(argv[i], "--config") == 0 && i + 1 < argc) {
             config_path = argv[++i];
         } else if (strcmp(argv[i], "--secrets") == 0 && i + 1 < argc) {
             secrets_path = argv[++i];
-        } else if (strcmp(argv[i], "--from") == 0 && i + 1 < argc) {
-            import_from = argv[++i];
         } else {
             print_usage();
             return 2;
@@ -209,29 +205,6 @@ int main(int argc, char **argv) {
         config_free(&cfg);
         curl_global_cleanup();
         return 1;
-    }
-
-    if (strcmp(cmd, "import-oauth") == 0) {
-        if (!import_from) {
-            fprintf(stderr, "Missing --from <legacy-server.sqlite3>\n");
-            db_close(&db);
-            config_free(&cfg);
-            curl_global_cleanup();
-            return 2;
-        }
-        int imported = 0;
-        if (!db_import_legacy_oauth(&db, import_from, &imported, errbuf, sizeof(errbuf))) {
-            log_error("main", "import failed: %s", errbuf);
-            db_close(&db);
-            config_free(&cfg);
-            curl_global_cleanup();
-            return 1;
-        }
-        printf("Imported %d OAuth clients.\n", imported);
-        db_close(&db);
-        config_free(&cfg);
-        curl_global_cleanup();
-        return 0;
     }
 
     if (strcmp(cmd, "serve") != 0) {
