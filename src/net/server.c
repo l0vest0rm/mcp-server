@@ -40,6 +40,13 @@ typedef struct job_node {
     struct job_node *next;
 } job_node_t;
 
+/* Requests currently owned by a worker.  shutdown(2) wakes long-lived SSE
+ * handlers during server shutdown so destroy() can join workers reliably. */
+typedef struct active_req {
+    http_req_t *req;
+    struct active_req *next;
+} active_req_t;
+
 struct http_server {
     int listen_fd;
     int kq;
@@ -55,6 +62,7 @@ struct http_server {
     pthread_cond_t queue_cv;
     job_node_t *queue_head;
     job_node_t *queue_tail;
+    active_req_t *active_head;
 };
 
 static int set_nonblocking(int fd) {
@@ -199,6 +207,18 @@ static void enqueue_request(http_server_t *srv, http_req_t *req) {
     node->next = nullptr;
 
     pthread_mutex_lock(&srv->queue_mu);
+    active_req_t *active = malloc(sizeof(*active));
+    if (!active) {
+        pthread_mutex_unlock(&srv->queue_mu);
+        free(node);
+        close(req->fd);
+        arena_destroy(&req->arena);
+        free(req);
+        return;
+    }
+    active->req = req;
+    active->next = srv->active_head;
+    srv->active_head = active;
     if (srv->queue_tail) {
         srv->queue_tail->next = node;
     } else {
@@ -206,6 +226,21 @@ static void enqueue_request(http_server_t *srv, http_req_t *req) {
     }
     srv->queue_tail = node;
     pthread_cond_signal(&srv->queue_cv);
+    pthread_mutex_unlock(&srv->queue_mu);
+}
+
+static void active_remove(http_server_t *srv, http_req_t *req) {
+    pthread_mutex_lock(&srv->queue_mu);
+    active_req_t **pp = &srv->active_head;
+    while (*pp) {
+        if ((*pp)->req == req) {
+            active_req_t *victim = *pp;
+            *pp = victim->next;
+            free(victim);
+            break;
+        }
+        pp = &(*pp)->next;
+    }
     pthread_mutex_unlock(&srv->queue_mu);
 }
 
@@ -242,6 +277,7 @@ static void *worker_main(void *arg) {
         http_resp_free(&resp);
 
         close(req->fd);
+        active_remove(srv, req);
         arena_destroy(&req->arena);
         free(req);
     }
@@ -437,6 +473,12 @@ bool http_server_run(http_server_t *srv) {
 void http_server_stop(http_server_t *srv) {
     if (!srv) return;
     atomic_store(&srv->stopping, true);
+    pthread_mutex_lock(&srv->queue_mu);
+    for (active_req_t *a = srv->active_head; a; a = a->next) {
+        /* Do not close here: the worker still owns the descriptor. */
+        shutdown(a->req->fd, SHUT_RDWR);
+    }
+    pthread_mutex_unlock(&srv->queue_mu);
     struct kevent wake;
     EV_SET(&wake, WAKE_IDENT, EVFILT_USER, 0, NOTE_TRIGGER, 0, nullptr);
     kevent(srv->kq, &wake, 1, nullptr, 0, nullptr);
@@ -460,6 +502,11 @@ void http_server_destroy(http_server_t *srv) {
         arena_destroy(&n->req->arena);
         free(n->req);
         free(n);
+    }
+    while (srv->active_head) {
+        active_req_t *a = srv->active_head;
+        srv->active_head = a->next;
+        free(a);
     }
     pthread_mutex_destroy(&srv->queue_mu);
     pthread_cond_destroy(&srv->queue_cv);

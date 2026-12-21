@@ -11,6 +11,10 @@ REPO="/Volumes/pssd/repo/mcp-server"
 cmd="${1:-help}"
 shift || true
 
+# Never let a health check or shutdown management command hang indefinitely
+# when a daemon is accepting TCP connections but no longer servicing requests.
+HEALTH_TIMEOUT="${MCP_SERVER_HEALTH_TIMEOUT:-3}"
+
 case "$cmd" in
   owner-code)
     code="$(python3 - "$SEC" <<'EOF'
@@ -34,9 +38,9 @@ EOF
       pid="$(pgrep -f "${BIN} serve" | head -n 1)"
       echo "mcpd: running (pid=${pid})"
       echo -n "public (8790): "
-      curl -fsS http://127.0.0.1:8790/healthz 2>/dev/null && echo "" || echo "unreachable"
+      curl --max-time "$HEALTH_TIMEOUT" -fsS http://127.0.0.1:8790/healthz 2>/dev/null && echo "" || echo "unreachable"
       echo -n "local  (8791): "
-      curl -fsS http://127.0.0.1:8791/healthz 2>/dev/null && echo "" || echo "disabled/unreachable"
+      curl --max-time "$HEALTH_TIMEOUT" -fsS http://127.0.0.1:8791/healthz 2>/dev/null && echo "" || echo "disabled/unreachable"
     else
       echo "mcpd: stopped"
     fi
@@ -51,11 +55,19 @@ EOF
     mkdir -p "${ROOT}/logs"
     nohup "${BIN}" serve --config "${CFG}" --secrets "${SEC}" >> "${LOG}" 2>&1 </dev/null &
     sleep 1
-    curl -fsS http://127.0.0.1:8790/healthz && echo ""
+    curl --max-time "$HEALTH_TIMEOUT" -fsS http://127.0.0.1:8790/healthz && echo ""
     ;;
 
   stop)
     pkill -f "${BIN} serve" 2>/dev/null || true
+    for _ in {1..10}; do
+      pgrep -f "${BIN} serve" >/dev/null 2>&1 || break
+      sleep 0.2
+    done
+    if pgrep -f "${BIN} serve" >/dev/null 2>&1; then
+      echo "mcpd did not exit after SIGTERM; forcing shutdown." >&2
+      pkill -KILL -f "${BIN} serve" 2>/dev/null || true
+    fi
     echo "mcpd stopped."
     ;;
 
