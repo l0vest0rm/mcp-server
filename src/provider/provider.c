@@ -587,6 +587,23 @@ void provider_manager_refresh(provider_manager_t *pm) {
             /* Reap idle stdio child if configured */
             pthread_mutex_lock(&p->io_mu);
             uint64_t now = now_unix_sec();
+            /* Detect an independently restarted/exited provider without
+             * waiting for a client call to fail.  The child is owned by this
+             * manager, so WNOHANG is sufficient and avoids probing it. */
+            if (p->pid > 0) {
+                pid_t exited = waitpid(p->pid, nullptr, WNOHANG);
+                if (exited == p->pid) {
+                    if (p->stdin_fd >= 0) { close(p->stdin_fd); p->stdin_fd = -1; }
+                    if (p->stdout_fd >= 0) { close(p->stdout_fd); p->stdout_fd = -1; }
+                    p->pid = 0;
+                    p->initialized = false;
+                    sb_reset(&p->stdout_buf);
+                    free(p->cached_tools_json);
+                    p->cached_tools_json = nullptr;
+                    p->discovered_once = false;
+                    log_info("provider", "stdio provider '%s' exited; refreshing registration", p->id);
+                }
+            }
             if (p->pid > 0 && p->idle_timeout_sec > 0 &&
                 now > p->last_used_sec && (now - p->last_used_sec) >= p->idle_timeout_sec) {
                 log_info("provider", "reaping idle stdio provider '%s'", p->id);
@@ -755,6 +772,18 @@ tool_exec_result_t provider_dispatch(const tool_entry_t *entry, tool_exec_ctx_t 
     free(req_json);
 
     if (!ok) {
+        /* A stdio provider may be restarted independently of mcpd.  Drop the
+         * startup discovery cache and refresh the registry immediately so a
+         * newly registered tool/schema is visible without restarting mcpd.
+         * The failed call is not replayed; the caller can retry safely. */
+        if (target->kind == TOOL_KIND_MCP_STDIO) {
+            pthread_mutex_lock(&target->io_mu);
+            free(target->cached_tools_json);
+            target->cached_tools_json = nullptr;
+            target->discovered_once = false;
+            pthread_mutex_unlock(&target->io_mu);
+            provider_manager_refresh(pm);
+        }
         sb_free(&resp);
         return tool_err_json(ctx->arena, "provider_call_failed", "upstream provider call failed or timed out");
     }

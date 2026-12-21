@@ -44,7 +44,7 @@
 - `src/auth/`：OAuth 2.1 全流程
 - `src/mcp/`：Dual-Era Kernel、Exposure、词法检索与轻量子集 JSON Schema 校验
 - `src/exec/`：统一工具注册表、路径沙箱、14 个精简内置工具与 Operation 幂等回执
-- `src/provider/`：`mcpHttp`（周期热发现）、`mcpStdio`、`fileTransform`
+- `src/provider/`：`mcpHttp`（周期热发现）、`mcpStdio`、`fileTransform`；stdio provider 由后台线程检测子进程退出并自动清除缓存、重新注册工具；调用失败也会立即触发同样的恢复，无需重启 mcpd
 
 ## 5. 分阶段里程碑
 
