@@ -1,4 +1,5 @@
 #include "auth/oauth.h"
+#include "build_info.h"
 #include "core/config.h"
 #include "core/crypto.h"
 #include "core/log.h"
@@ -71,8 +72,9 @@ static void handle_http(http_req_t *req, http_resp_t *resp, void *vctx) {
         size_t visible_cnt = tool_snapshot_stats_for_plane(
             snap, app->plane, app->cfg->local_listener.include_public_tools, plane_gen);
         char *body = arena_sprintf(&req->arena,
-            "{\"ok\":true,\"version\":\"0.1.0-c\",\"mode\":\"single-machine\",\"plane\":\"%s\","
+            "{\"ok\":true,\"version\":\"%s\",\"mode\":\"single-machine\",\"plane\":\"%s\","
             "\"modernProtocolEnabled\":%s,\"toolCount\":%zu,\"catalogGeneration\":\"%s\"}",
+            MCP_VERSION,
             app->plane == MCP_PLANE_LOCAL ? "local" : "public",
             app->cfg->modern_protocol_enabled ? "true" : "false",
             visible_cnt, plane_gen);

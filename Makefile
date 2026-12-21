@@ -3,7 +3,7 @@ HOMEBREW_PREFIX := $(shell brew --prefix)
 
 CFLAGS_COMMON := -std=c23 -Wall -Wextra -Werror -Wpedantic -Wno-unused-parameter \
 	-D_DARWIN_C_SOURCE \
-	-Isrc \
+	-Isrc -Ibuild \
 	-I$(HOMEBREW_PREFIX)/include
 
 LDFLAGS_COMMON := -L$(HOMEBREW_PREFIX)/lib \
@@ -35,6 +35,7 @@ CORE_SRCS := \
 	src/provider/provider.c
 
 MAIN_SRC := src/main.c
+BUILD_INFO := build/build_info.h
 
 DEBUG_OBJS := $(patsubst src/%.c,build/debug/%.o,$(CORE_SRCS) $(MAIN_SRC))
 RELEASE_OBJS := $(patsubst src/%.c,build/release/%.o,$(CORE_SRCS) $(MAIN_SRC))
@@ -55,6 +56,19 @@ bin/mcpd-debug: $(DEBUG_OBJS)
 bin/mcpd: $(RELEASE_OBJS)
 	@mkdir -p bin
 	$(CC) $(RELEASE_OBJS) -o $@ $(LDFLAGS_RELEASE)
+
+# Keep the health endpoint useful when the source version is unchanged.  Only
+# main.c includes this generated header, so rebuilding does not invalidate the
+# rest of the object files.
+.PHONY: force-build-info
+force-build-info:
+
+$(BUILD_INFO): force-build-info
+	@mkdir -p $(dir $@)
+	@printf '#ifndef MCP_BUILD_INFO_H\n#define MCP_BUILD_INFO_H\n#define MCP_VERSION "0.1.0-c-%s"\n#endif\n' "$$(date -u '+%Y%m%d%H%M%S')" > $@
+
+build/debug/main.o: $(BUILD_INFO)
+build/release/main.o: $(BUILD_INFO)
 
 build/debug/%.o: src/%.c
 	@mkdir -p $(dir $@)
