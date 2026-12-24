@@ -10,6 +10,7 @@
 #include "net/server.h"
 #include "provider/provider.h"
 #include "state/db.h"
+#include "templates/templates.h"
 
 #include <curl/curl.h>
 #include <pthread.h>
@@ -60,9 +61,33 @@ static void handle_http(http_req_t *req, http_resp_t *resp, void *vctx) {
         http_resp_json(resp, &req->arena, 403, "{\"error\":\"origin_not_allowed\"}");
         return;
     }
-    if (app->plane == MCP_PLANE_LOCAL && origin && origin[0] != '\0') {
+    bool templates = strcmp(req->path, "/api/template-root") == 0 ||
+                     strcmp(req->path, "/api/templates") == 0 ||
+                     strncmp(req->path, "/api/templates/", 15) == 0;
+    if (app->plane == MCP_PLANE_LOCAL && origin && origin[0] != '\0' &&
+        (!templates || strncmp(origin, "chrome-extension://", 19) != 0)) {
         log_error("http", "local_origin_rejected origin=%s", origin);
         http_resp_json(resp, &req->arena, 403, "{\"error\":\"origin_not_allowed\"}");
+        return;
+    }
+
+    if (templates) {
+        if (app->plane != MCP_PLANE_LOCAL) {
+            http_resp_json(resp, &req->arena, 404, "{\"error\":\"not_found\"}");
+            return;
+        }
+        http_resp_set_header(resp, &req->arena, "Cache-Control", "no-store");
+        http_resp_set_header(resp, &req->arena, "Access-Control-Allow-Methods", "GET, PUT, POST, DELETE, OPTIONS");
+        if (origin) http_resp_set_header(resp, &req->arena, "Access-Control-Allow-Origin", origin);
+        http_resp_set_header(resp, &req->arena, "Access-Control-Allow-Headers", "Content-Type, Authorization");
+        if (strcmp(req->method, "OPTIONS") == 0) { http_resp_empty(resp, 204); return; }
+        oauth_principal_t template_principal;
+        if (!oauth_verify_local(app->cfg, req, &template_principal)) {
+            http_resp_set_header(resp, &req->arena, "WWW-Authenticate", "Bearer realm=\"mcp-local\"");
+            http_resp_json(resp, &req->arena, 401, "{\"error\":\"unauthorized\"}");
+            return;
+        }
+        templates_handle(app->cfg, req, resp);
         return;
     }
 

@@ -30,3 +30,7 @@ make release   # 生成 bin/mcpd
 - 外部 ChatGPT/Gemini/Codex：将 `8790` 通过 HTTPS 反向代理或 Tailscale 暴露，客户端地址为 `https://<你的域名>/mcp`，按 OAuth 发现文档完成授权。
 
 更多协议说明见 [docs/architecture.md](docs/architecture.md)，部署示例见 [docs/deployment.md](docs/deployment.md)。
+
+## Chrome Prompt Helper
+
+Chrome 加载已解压的 [extension/](extension/README.md)，在扩展设置里指定一个模板根目录。默认使用 `stateDb` 同级的 `templates/`，每个分类是一个子目录，模板是其中的 Markdown 文件。
