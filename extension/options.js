@@ -18,11 +18,14 @@ async function update(save) {
   const change = save && edited;
   const body = change ? {root: $('root').value.trim()} : undefined;
   $('status').textContent = save ? '正在保存…' : '正在读取…';
-  const controls = document.querySelectorAll('input, button');
+  const controls = document.querySelector('form').querySelectorAll('input, button');
   controls.forEach(el => el.disabled = true);
   try {
     const data = await api('template-root', body, next);
-    if (save) await chrome.storage.local.set({connection: next});
+    if (save) {
+      await chrome.storage.local.set({connection: next});
+      document.dispatchEvent(new Event('connectionSaved'));
+    }
     $('current').textContent = '当前目录：' + data.root;
     $('root').placeholder = data.defaultRoot;
     $('root').value = data.root === data.defaultRoot ? '' : data.root;

@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
   "name": "MCP Prompt Helper",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "在 ChatGPT、Gemini、豆包中管理和插入 Prompt 模板。",
   "permissions": [
     "storage",
-    "activeTab"
+    "activeTab", "alarms"
   ],
   "host_permissions": [
     "http://127.0.0.1:8791/*",

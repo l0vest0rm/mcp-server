@@ -1,3 +1,4 @@
+import { listenForPlans } from './scheduledSend';
 import { ActionButton } from './actionButton';
 import { findInputElement } from './siteDetector';
 import { ConfirmDialog, PromptTemplate } from './confirmDialog';
@@ -69,3 +70,5 @@ new MutationObserver(records => {
 window.addEventListener('resize', scheduleUpdate);
 document.addEventListener('transitionend', scheduleUpdate, true);
 tryFindInput();
+
+listenForPlans(setInput);

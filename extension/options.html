@@ -4,10 +4,16 @@
 <title>MCP Prompt Helper 设置</title>
 <style>
 body{font:14px/1.6 system-ui;max-width:620px;margin:42px auto;padding:0 20px;color:#24324a}
-input{width:100%;box-sizing:border-box;padding:10px;margin:5px 0 16px;border:1px solid #bac5d5;border-radius:6px}
+input,select{width:100%;box-sizing:border-box;padding:10px;margin:5px 0 16px;border:1px solid #bac5d5;border-radius:6px}
 button{padding:9px 16px;border:0;border-radius:6px;cursor:pointer}
 button[type=submit]{color:white;background:#475aca}
 p{color:#546278;overflow-wrap:anywhere}
+fieldset{border:1px solid #dae1ec;border-radius:8px;margin:12px 0;padding:14px}
+input[type=checkbox]{width:auto;margin:6px 4px 6px 0}
+#days label,button{margin-right:8px}
+article{border-top:1px solid #dae1ec;padding:16px 0;overflow-wrap:anywhere}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#notice{color:#983d20}
 </style>
 <form>
 <h2>连接 mcpd</h2>
@@ -22,5 +28,31 @@ p{color:#546278;overflow-wrap:anywhere}
 <button type="button" id="read">读取当前设置</button>
 <p id="status" role="status"></p>
 </form>
+<h2>定期发送</h2>
+<p>按电脑本地时间执行。Chrome 需运行，mcpd 需可用，目标网站需已登录。到点会打开新标签页并自动发送，错过超过 5 分钟不补发。</p>
+<div id="plans"></div>
+<p id="notice" role="status"></p>
+<form id="schedule">
+<fieldset>
+<legend id="heading">新建计划</legend>
+<label>模板<select id="template" required></select></label>
+<button type="button" id="reload">刷新模板</button>
+<p>使用 {{股票名称}} 等自定义变量。{{日期}}、{{时间}}、{{日期时间}}、{{星期}} 在执行时自动填入。</p>
+<div id="params"></div>
+<label>网站<select id="site"></select></label>
+<div class="row">
+<label>模型<input id="model" placeholder="留空沿用页面默认"></label>
+<label>推理档位<input id="effort" placeholder="留空沿用页面默认"></label>
+</div>
+<p>按网站菜单中的名称填写。若模型和档位合并在同一菜单，只填模型。无法确认指定选项时不会发送。</p>
+<div id="days"></div>
+<label>执行时间<input type="time" id="time" required value="09:00"></label>
+<details><summary>预览发送内容（按当前时间）</summary><p id="preview" style="white-space:pre-wrap"></p></details>
+<label><input type="checkbox" id="enabled" checked>启用自动发送</label><br>
+<button type="submit" id="apply">保存计划</button>
+<button type="button" id="cancel">取消编辑</button>
+</fieldset>
+</form>
+<script type="module" src="plans.js"></script>
 <script type="module" src="options.js"></script>
 </html>
