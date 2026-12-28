@@ -24,7 +24,9 @@
 - `src/mcp/`：协议和工具暴露
 - `src/exec/`：工具注册、路径沙箱、内置文件/进程工具
 - `src/provider/`：HTTP、stdio 和 fileTransform Provider
+- `src/templates/`：本机 Markdown Prompt 模板管理接口
+- `extension/`：配套 Chrome Prompt Helper 扩展（确认增强、模板管理与定时自动发送）
 
 ## 编译
 
-需要 macOS Command Line Tools 和 Homebrew 依赖（`llhttp`、`yyjson`、`pcre2`、`sqlite3`、`curl`）。执行 `./scripts/install.sh` 可自动编译并创建可运行配置；也可分别执行 `make test` 和 `make release`。
+需要 macOS Command Line Tools 和 Homebrew 依赖（`brew install llhttp yyjson pcre2`，`sqlite3` 与 `curl` 通常随系统 SDK 提供）。执行 `./scripts/install.sh` 可自动编译并创建可运行配置；也可分别执行 `make test` 和 `make release`。
