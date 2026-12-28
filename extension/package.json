@@ -1,1 +1,1 @@
-{"name":"mcp-prompt-helper","private":true,"type":"module","scripts":{"build":"/Volumes/pssd/repo/input-helper/web-helper/node_modules/.bin/vite build"},"devDependencies":{"vite":"^5.2.0","typescript":"^5.4.2"}}
+{"name":"mcp-prompt-helper","private":true,"type":"module","scripts":{"build":"vite build"},"devDependencies":{"vite":"^5.2.0","typescript":"^5.4.2"}}

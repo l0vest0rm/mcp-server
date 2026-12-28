@@ -6,7 +6,7 @@ BIN="${ROOT}/bin/mcpd"
 CFG="${ROOT}/config/config.json"
 SEC="${ROOT}/config/secrets.json"
 LOG="${ROOT}/logs/mcpd.log"
-REPO="/Volumes/pssd/repo/mcp-server"
+REPO="${MCP_SERVER_REPO:-$(pwd)}"
 
 cmd="${1:-help}"
 shift || true
