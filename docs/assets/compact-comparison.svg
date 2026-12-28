@@ -1,0 +1,175 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="560" viewBox="0 0 1200 560" role="img" aria-label="Comparison of Traditional Multi-Process MCP vs mcpd Compact Gateway: tools/list payload size and runtime efficiency">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B1120"/>
+      <stop offset="50%" stop-color="#0F172A"/>
+      <stop offset="100%" stop-color="#0D1322"/>
+    </linearGradient>
+    <linearGradient id="redBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#DC2626"/>
+      <stop offset="100%" stop-color="#F87171"/>
+    </linearGradient>
+    <linearGradient id="greenBar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <pattern id="dotGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1" fill="#334155" opacity="0.30"/>
+    </pattern>
+    <pattern id="rangeHatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+      <rect width="8" height="8" fill="#F87171" fill-opacity="0.22"/>
+      <line x1="0" y1="0" x2="0" y2="8" stroke="#FCA5A5" stroke-width="2" stroke-opacity="0.45"/>
+    </pattern>
+    <style>
+      .sans { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Helvetica Neue', Arial, sans-serif; }
+      .mono { font-family: 'SF Mono', ui-monospace, Menlo, Monaco, Consolas, monospace; }
+    </style>
+  </defs>
+
+  <!-- Outer Card (renders cleanly on both GitHub Light and GitHub Dark) -->
+  <rect x="1" y="1" width="1198" height="558" rx="16" fill="url(#bgGrad)" stroke="#334155" stroke-width="1.5"/>
+  <rect x="2" y="2" width="1196" height="556" rx="15" fill="url(#dotGrid)"/>
+
+  <!-- Header Bar -->
+  <g>
+    <rect x="34" y="22" width="34" height="34" rx="9" fill="#0F2E2A" stroke="#34D399" stroke-width="1.2"/>
+    <rect x="42" y="42" width="5" height="8" rx="1" fill="#64748B"/>
+    <rect x="49" y="36" width="5" height="14" rx="1" fill="#F87171"/>
+    <rect x="56" y="30" width="5" height="20" rx="1" fill="#34D399"/>
+
+    <text x="80" y="45" class="sans" font-size="18.5" font-weight="700" fill="#F8FAFC" letter-spacing="-0.2">Traditional Multi-Process MCP vs. mcpd Compact Gateway</text>
+
+    <rect x="916" y="26" width="250" height="26" rx="13" fill="#162032" stroke="#334155" stroke-width="1"/>
+    <text x="1041" y="43" class="mono" font-size="10.5" font-weight="600" fill="#CBD5E1" text-anchor="middle">Verified JSON bytes · ~4 B/token</text>
+  </g>
+  <line x1="34" y1="72" x2="1166" y2="72" stroke="#1E293B" stroke-width="1"/>
+
+  <!-- ==================== TOP ROW: SIDE-BY-SIDE COMPARISON CARDS ==================== -->
+
+  <!-- Left Card: Traditional Multi-Process MCP -->
+  <g>
+    <rect x="34" y="90" width="554" height="168" rx="12" fill="#1A121B" stroke="#5C2632" stroke-width="1.2"/>
+    <rect x="52" y="106" width="196" height="22" rx="11" fill="#36161F" stroke="#F87171" stroke-width="0.9"/>
+    <text x="150" y="121" class="mono" font-size="10" font-weight="700" fill="#FCA5A5" text-anchor="middle">TRADITIONAL MULTI-PROCESS</text>
+    <text x="262" y="121" class="sans" font-size="12" fill="#94A3B8">Full Schema Dump Every Session</text>
+
+    <!-- Row 1 -->
+    <circle cx="60" cy="153" r="4" fill="#F87171"/>
+    <text x="74" y="157" class="sans" font-size="12.5" font-weight="600" fill="#F8FAFC">Runtime Footprint:</text>
+    <text x="196" y="157" class="sans" font-size="12.5" fill="#CBD5E1">Multiple Node.js / Python MCP servers idling</text>
+
+    <!-- Row 2 -->
+    <circle cx="60" cy="187" r="4" fill="#F87171"/>
+    <text x="74" y="191" class="sans" font-size="12.5" font-weight="600" fill="#F8FAFC">Tool Discovery:</text>
+    <text x="174" y="191" class="sans" font-size="12.5" fill="#CBD5E1">Dumps every tool's full schema up front — O(N)</text>
+
+    <!-- Row 3 -->
+    <circle cx="60" cy="221" r="4" fill="#F87171"/>
+    <text x="74" y="225" class="sans" font-size="12.5" font-weight="600" fill="#F8FAFC">Model &amp; Gemini UX:</text>
+    <text x="198" y="225" class="sans" font-size="12.5" fill="#CBD5E1">Context bloat &amp; nested-schema validation errors</text>
+  </g>
+
+  <!-- Right Card: mcpd Compact Gateway -->
+  <g>
+    <rect x="612" y="90" width="554" height="168" rx="12" fill="#0B1F20" stroke="#1E6B5C" stroke-width="1.3"/>
+    <rect x="630" y="106" width="180" height="22" rx="11" fill="#0C382F" stroke="#34D399" stroke-width="0.9"/>
+    <text x="720" y="121" class="mono" font-size="10" font-weight="700" fill="#6EE7B7" text-anchor="middle">MCPD COMPACT GATEWAY</text>
+    <text x="824" y="121" class="sans" font-size="12" fill="#6EE7B7">Fixed 2-Tool On-Demand Funnel</text>
+
+    <!-- Row 1 -->
+    <circle cx="638" cy="153" r="4" fill="#34D399"/>
+    <text x="652" y="157" class="sans" font-size="12.5" font-weight="600" fill="#F8FAFC">Runtime Footprint:</text>
+    <text x="774" y="157" class="sans" font-size="12.5" fill="#CBD5E1">1 native C23 binary (7,709 LOC) + lazy mcpStdio</text>
+
+    <!-- Row 2 -->
+    <circle cx="638" cy="187" r="4" fill="#34D399"/>
+    <text x="652" y="191" class="sans" font-size="12.5" font-weight="600" fill="#F8FAFC">Tool Discovery:</text>
+    <text x="752" y="191" class="sans" font-size="12.5" fill="#CBD5E1">Fixed 2 tools (search_tools + call_tool) + L0 index</text>
+
+    <!-- Row 3 -->
+    <circle cx="638" cy="221" r="4" fill="#34D399"/>
+    <text x="652" y="225" class="sans" font-size="12.5" font-weight="600" fill="#F8FAFC">Model &amp; Gemini UX:</text>
+    <text x="776" y="225" class="sans" font-size="12.5" fill="#CBD5E1">Auto gemini-compact + lazy detail="schema" fetch</text>
+  </g>
+
+  <!-- ==================== BOTTOM SECTION: LINEAR BAR CHART ==================== -->
+  <g>
+    <rect x="34" y="274" width="1132" height="248" rx="12" fill="#101827" stroke="#243247" stroke-width="1.2"/>
+
+    <!-- Chart Title & Legend -->
+    <text x="54" y="302" class="sans" font-size="13.5" font-weight="700" fill="#F8FAFC">Initial tools/list Payload Size (Linear Scale · 0 to 40 KB)</text>
+
+    <rect x="736" y="292" width="12" height="12" rx="3" fill="#F87171"/>
+    <text x="754" y="302" class="sans" font-size="11.5" fill="#CBD5E1">Native Full Schema Dump</text>
+
+    <rect x="920" y="292" width="12" height="12" rx="3" fill="#34D399"/>
+    <text x="938" y="302" class="sans" font-size="11.5" fill="#CBD5E1">mcpd Compact (Fixed 2 Tools)</text>
+
+    <!-- Vertical Gridlines: x=268 (0 KB) to x=908 (40 KB), width=640px -> 16px per KB -->
+    <g stroke="#1E293B" stroke-width="1">
+      <line x1="268" y1="320" x2="268" y2="494"/>
+      <line x1="428" y1="320" x2="428" y2="494" stroke-dasharray="3 3"/>
+      <line x1="588" y1="320" x2="588" y2="494" stroke-dasharray="3 3"/>
+      <line x1="748" y1="320" x2="748" y2="494" stroke-dasharray="3 3"/>
+      <line x1="908" y1="320" x2="908" y2="494" stroke-dasharray="3 3"/>
+    </g>
+
+    <!-- X-Axis Ticks -->
+    <text x="268" y="511" class="mono" font-size="10" fill="#64748B" text-anchor="middle">0 KB</text>
+    <text x="428" y="511" class="mono" font-size="10" fill="#64748B" text-anchor="middle">10 KB</text>
+    <text x="588" y="511" class="mono" font-size="10" fill="#64748B" text-anchor="middle">20 KB</text>
+    <text x="748" y="511" class="mono" font-size="10" fill="#64748B" text-anchor="middle">30 KB</text>
+    <text x="908" y="511" class="mono" font-size="10" fill="#64748B" text-anchor="middle">40 KB</text>
+
+    <!-- ===== GROUP 1: 14 Built-in Tools Only (Measured Exact) ===== -->
+    <text x="54" y="334" class="sans" font-size="11" font-weight="700" fill="#94A3B8" letter-spacing="0.5">SCENARIO A · 14 BUILT-IN TOOLS (EXACT MEASURED)</text>
+
+    <!-- Bar 1A: Native 14 built-ins = 4,452 B -> 4.452 * 16 = 71.2px -->
+    <text x="256" y="359" class="sans" font-size="12" fill="#CBD5E1" text-anchor="end">Native (14 schemas)</text>
+    <rect x="268" y="344" width="640" height="22" rx="5" fill="#162032"/>
+    <rect x="268" y="344" width="71" height="22" rx="5" fill="url(#redBar)"/>
+    <text x="924" y="359" class="mono" font-size="12" font-weight="600" fill="#FCA5A5">4,452 B</text>
+    <text x="1014" y="359" class="mono" font-size="11" fill="#94A3B8">(~1,113 tok)</text>
+
+    <!-- Bar 1B: mcpd Compact 14 built-ins = 1,518 B -> 1.518 * 16 = 24.3px -->
+    <text x="256" y="389" class="sans" font-size="12" font-weight="600" fill="#ECFDF5" text-anchor="end">mcpd Compact (2 tools)</text>
+    <rect x="268" y="374" width="640" height="22" rx="5" fill="#162032"/>
+    <rect x="268" y="374" width="24" height="22" rx="5" fill="url(#greenBar)"/>
+    <!-- Delta badge inline -->
+    <rect x="302" y="376" width="112" height="18" rx="9" fill="#0B3B31" stroke="#34D399" stroke-width="0.9"/>
+    <text x="358" y="388.5" class="mono" font-size="10" font-weight="700" fill="#6EE7B7" text-anchor="middle">-65.9% (2.9x)</text>
+    <text x="924" y="389" class="mono" font-size="12" font-weight="700" fill="#6EE7B7">1,518 B</text>
+    <text x="1014" y="389" class="mono" font-size="11" fill="#94A3B8">(~380 tok)</text>
+
+    <!-- Divider between Scenario A and B -->
+    <line x1="54" y1="408" x2="1146" y2="408" stroke="#1E293B" stroke-width="1"/>
+
+    <!-- ===== GROUP 2: 50 Total Tools (14 Built-ins + 3 Upstream Toolkits) ===== -->
+    <text x="54" y="427" class="sans" font-size="11" font-weight="700" fill="#94A3B8" letter-spacing="0.5">SCENARIO B · 50 TOOLS (14 BUILT-INS + 3 UPSTREAM PROVIDERS)</text>
+
+    <!-- Bar 2A: Native 50 tools (typical 600-800 B/tool) = 30-40 KB -> 480px solid + 160px hatched range -->
+    <text x="256" y="452" class="sans" font-size="12" fill="#CBD5E1" text-anchor="end">Native (50 schemas)</text>
+    <rect x="268" y="437" width="640" height="22" rx="5" fill="#162032"/>
+    <rect x="268" y="437" width="480" height="22" rx="5" fill="url(#redBar)"/>
+    <rect x="744" y="437" width="164" height="22" rx="4" fill="url(#rangeHatch)" stroke="#F87171" stroke-width="1" stroke-dasharray="3 2"/>
+    <rect x="774" y="440" width="104" height="16" rx="4" fill="#1D1219" fill-opacity="0.82"/>
+    <text x="826" y="451.5" class="mono" font-size="10" font-weight="600" fill="#FECACA" text-anchor="middle">30–40 KB range</text>
+    <text x="924" y="452" class="mono" font-size="12" font-weight="600" fill="#FCA5A5">~30–40 KB</text>
+    <text x="1014" y="452" class="mono" font-size="11" fill="#94A3B8">(~7.5k–10k tok)</text>
+
+    <!-- Bar 2B: mcpd Compact 50 tools = ~1,690 B -> 1.690 * 16 = 27.0px -->
+    <text x="256" y="482" class="sans" font-size="12" font-weight="600" fill="#ECFDF5" text-anchor="end">mcpd Compact (2 tools)</text>
+    <rect x="268" y="467" width="640" height="22" rx="5" fill="#162032"/>
+    <rect x="268" y="467" width="27" height="22" rx="5" fill="url(#greenBar)"/>
+    <!-- Delta badge inline -->
+    <rect x="305" y="469" width="144" height="18" rx="9" fill="#0B3B31" stroke="#34D399" stroke-width="0.9"/>
+    <text x="377" y="481.5" class="mono" font-size="10" font-weight="700" fill="#6EE7B7" text-anchor="middle">-89% to -96% smaller</text>
+    <text x="924" y="482" class="mono" font-size="12" font-weight="700" fill="#6EE7B7">~1,690 B</text>
+    <text x="1014" y="482" class="mono" font-size="11" fill="#94A3B8">(~422 tok)</text>
+  </g>
+
+  <!-- Methodological Footnote -->
+  <text x="600" y="544" class="sans" font-size="10.8" fill="#64748B" text-anchor="middle">
+    Measured via yyjson_mut_write (result object; gemini-compact = 1,603 B / ~401 tok). 50-tool native reflects typical 600–800 B/tool schemas (~15.9 KB at minimal 316 B/tool); compact adds only ~55–85 B per toolkit.
+  </text>
+</svg>
