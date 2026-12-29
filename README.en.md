@@ -2,7 +2,7 @@
 
 > [中文](./README.md) | **English**
 >
-> Part of our Mac remote AI workflow: use **`mcpd`** to let cloud **Gemini / ChatGPT** (web & mobile) safely work on your Mac; if you also want to monitor and drive local **Claude Code / Codex / OpenCode** sessions and real terminals from your phone over encrypted peer connections, see **[Ping4U](https://ping4u.cc/ping4u/?utm_source=github&utm_medium=mcp-server&utm_campaign=readme-top)**.
+> Part of **[Ping4U AI Labs](https://ping4u.cc/lab?utm_source=github&utm_medium=mcp-server&utm_campaign=readme-top)**: use **`mcpd`** to let cloud **Gemini / ChatGPT** (web & mobile) safely work on your Mac; if you also want to monitor and drive local **Claude Code / Codex / OpenCode** sessions and real terminals from your phone over encrypted peer connections, see **[Ping4U](https://ping4u.cc/ping4u/?utm_source=github&utm_medium=mcp-server&utm_campaign=readme-top)**.
 
 **Let your paid Gemini web & mobile apps (plus ChatGPT & Codex) safely work directly on your Mac—finally putting your Gemini web subscription quota to real work.**
 
@@ -146,6 +146,7 @@ Module breakdown: [docs/architecture.md](./docs/architecture.md).
 
 `mcpd` is part of our Mac remote AI toolkit:
 
+- **[Ping4U AI Labs](https://ping4u.cc/lab?utm_source=github&utm_medium=mcp-server&utm_campaign=readme-en)** — Showcase of all Ping4U first-party open-source tools (PingTodo, `mcpd`, split-tunnel & relay kits) and zero-backend web diagnostics.
 - **[Ping4U](https://ping4u.cc/ping4u/?utm_source=github&utm_medium=mcp-server&utm_campaign=readme-en)** — Native macOS + iOS/Android client to monitor and control local **Claude Code / Codex / OpenCode** sessions and real Mac terminals from your phone over encrypted peer connections.
 - **[ai-split-tunnel-and-antiban-kit](https://github.com/l0vest0rm/ai-split-tunnel-and-antiban-kit)** — Split-tunnel rules (Clash / Surge / Sing-box) and terminal IP guard.
 - **[ai-api-relay-benchmark](https://github.com/l0vest0rm/ai-api-relay-benchmark)** — Local 4-way API relay verification script (model echo, Prompt Caching hit check, error diagnostics) & 10 client configs.

@@ -2,7 +2,7 @@
 
 > **中文** | [English](./README.en.md)
 >
-> Mac 远程 AI 工作流分工：让云端 **Gemini / ChatGPT** 网页版与手机 App 安全操作你的 Mac → 用本仓库的 **`mcpd`**；出门在外用手机直接查看和接管 Mac 本机的 **Claude Code / Codex / OpenCode** 会话与终端 → 配合同团队的 **[Ping4U](https://ping4u.cc/ping4u/?utm_source=github&utm_medium=mcp-server&utm_campaign=readme-top)**。
+> Mac 远程 AI 工作流分工：让云端 **Gemini / ChatGPT** 网页版与手机 App 安全操作你的 Mac → 用本仓库的 **`mcpd`**；出门在外用手机直接查看和接管 Mac 本机的 **Claude Code / Codex / OpenCode** 会话与终端 → 搭配同团队的 **[Ping4U](https://ping4u.cc/ping4u/?utm_source=github&utm_medium=mcp-server&utm_campaign=readme-top)**；浏览全部官方自研开源工具与零后端在线诊断集合 → **[Ping4U AI Labs](https://ping4u.cc/lab?utm_source=github&utm_medium=mcp-server&utm_campaign=readme-top)**。
 
 **让你已经付费的 Gemini 网页端和手机 App（同时支持 ChatGPT / Codex）直接安全操作你的 Mac，把闲置的 Gemini 网页订阅额度真正用起来。**
 
@@ -151,6 +151,7 @@ make release   # 编译优化版 bin/mcpd
 
 | 工具 / 仓库 | 用途 | 链接 |
 | :--- | :--- | :--- |
+| **Ping4U AI Labs** | 官方自研开源工具商店与零后端在线诊断集（含 PingTodo、mcpd、中转验真、报错速查、IP 体检） | [ping4u.cc/lab](https://ping4u.cc/lab?utm_source=github&utm_medium=mcp-server&utm_campaign=readme) |
 | **Ping4U IP 纯净度检测** | 5 秒核对 ChatGPT / Claude / IPv6 / WebRTC / DNS 六路出口是否一致 | [ping4u.cc/ip](https://ping4u.cc/ip?utm_source=github&utm_medium=mcp-server&utm_campaign=readme) |
 | **Ping4U AI 报错速查** | 55+ 条 OAuth / 403 / 429 / 限流 / 断流报错，粘原文直接看排查步骤 | [ping4u.cc/errors](https://ping4u.cc/errors?utm_source=github&utm_medium=mcp-server&utm_campaign=readme) |
 | **Ping4U API 中转实测榜** | 对比多家中转站的分组倍率、Prompt Caching 命中率与企业开票支持 | [ping4u.cc/api-transit](https://ping4u.cc/api-transit?utm_source=github&utm_medium=mcp-server&utm_campaign=readme) |
